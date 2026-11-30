@@ -28,7 +28,7 @@ const ROWS = [
     row(103, { 1: S("2026-10-26"), 6: "Next Monday Co", 9: "JB" }),
     row(104, { 1: "in production", 6: "No Date Co", 9: "DB" }),
     row(105, { 4: true, 6: "Held Co" }),
-    row(106, { 3: true, 0: S("2026-10-01"), 6: "Done Unbilled" }),
+    row(106, { 3: true, 0: S("2026-10-01"), 6: "Done Unbilled", 13: "PO 4471" }),
     row(107, { 3: true, 12: "151409 8-AUG-25", 6: "Done Billed" }),
     row(108, { 3: true, 12: "NO CHARGE 6-OCT-26", 6: "No Charge Co" }),
     row(109, { 1: "CANCEL 1-DEC-25", 6: "Cancelled Co" }),
@@ -102,6 +102,14 @@ describe("listNonBilled", () => {
     const r = await listNonBilled(env.DB, { tab: "open" }, NOW);
     expect(ids(r.items)).toEqual(["100", "101", "102", "103", "104", "105", "200", "91487"]);
   });
+  it("returns every filtered row (no pages), both tab counts and Quote/PO/Deposit", async () => {
+    const r = await listNonBilled(env.DB, { tab: "ready" }, NOW);
+    expect(r.counts).toEqual({ ready: 1, open: 8 });
+    expect(r.items[0].quotePo).toBe("PO 4471");
+    expect(r).not.toHaveProperty("page");
+    // Search and account manager apply to both counts.
+    expect((await listNonBilled(env.DB, { tab: "open", q: "Tartan" }, NOW)).counts).toEqual({ ready: 0, open: 1 });
+  });
 });
 
 describe("detail, review, account managers", () => {
@@ -149,7 +157,12 @@ describe("docket routes", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ page: 1, pageSize: 50 });
     expect((await api("/api/dockets/nope", { cookie: mgr })).status).toBe(404);
-    expect((await api("/api/non-billed?tab=ready", { cookie: mgr })).status).toBe(200);
+    const nb = await api("/api/non-billed?tab=ready", { cookie: mgr });
+    expect(nb.status).toBe(200);
+    // Polled every minute: unchanged data answers 304.
+    const tag = nb.headers.get("etag");
+    expect(tag).toBeTruthy();
+    expect((await api("/api/non-billed?tab=ready", { cookie: mgr, headers: { "if-none-match": tag! } })).status).toBe(304);
     expect((await api("/api/needs-review", { cookie: mgr })).status).toBe(200);
     expect((await api("/api/account-managers", { cookie: mgr })).status).toBe(200);
   });

@@ -72,7 +72,10 @@ export type DocketDetail = DocketSummary & {
   syncedAt: string;
 };
 
-export type NonBilledItem = DocketSummary & { ageDays: number | null };
+export type NonBilledItem = DocketSummary & { ageDays: number | null; quotePo: string | null };
+
+/** GET /api/non-billed: every filtered row of the tab (the browser sorts, pages and exports) and both tab counts. */
+export type NonBilledResponse = { items: NonBilledItem[]; counts: Record<NonBilledTab, number> };
 
 export type Page<T> = { items: T[]; total: number; page: number; pageSize: number };
 

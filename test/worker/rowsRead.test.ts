@@ -105,6 +105,26 @@ describe("D1 rows read on the hot paths", () => {
     }
   });
 
+  it("Non-Billed returns every filtered row in two statements without walking the table", async () => {
+    // 554 completed and 60 active dockets still to invoice (production: about 554 Ready to Bill).
+    await env.DB.prepare(
+      `UPDATE dockets SET billing = 'not_billed'
+       WHERE work_order IN (SELECT work_order FROM dockets WHERE status = 'completed' ORDER BY sheet_row LIMIT 554)
+          OR work_order IN (SELECT work_order FROM dockets WHERE status = 'active' ORDER BY sheet_row LIMIT 60)`,
+    ).run();
+    try {
+      const m = meter(env.DB);
+      const r = await listNonBilled(m.db, { tab: "ready" }, NOW);
+      expect(r.items).toHaveLength(554);
+      expect(r.counts).toEqual({ ready: 554, open: 60 });
+      expect(m.sqls).toHaveLength(2);
+      expect(m.read()).toBeLessThan(2_500);
+      await expectNoDocketScan(m.sqls);
+    } finally {
+      await env.DB.prepare("UPDATE dockets SET billing = 'billed'").run();
+    }
+  });
+
   it("History walks the newest work orders instead of sorting every closed docket", async () => {
     const { rows, r } = await measureList({ view: "history" });
     expect(r.items.map((i) => i.workOrder).slice(0, 2)).toEqual(["99346", "99345"]);

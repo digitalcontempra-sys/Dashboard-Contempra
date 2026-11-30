@@ -12,7 +12,7 @@ import {
   type DocketView,
   type Holder,
   type HistoryFilter,
-  type NonBilledItem,
+  type NonBilledResponse,
   type NonBilledTab,
   type Page,
   type ReviewItemDTO,
@@ -39,7 +39,7 @@ export type DocketQuery = {
   focus?: DashFocus;
 };
 
-export type NonBilledQuery = { tab: NonBilledTab; am?: string | string[]; q?: string; page?: number };
+export type NonBilledQuery = { tab: NonBilledTab; am?: string | string[]; q?: string };
 
 type Row = Record<string, unknown> & { work_order: string };
 
@@ -253,36 +253,44 @@ export async function listDockets(db: D1Database, p: DocketQuery, now: Date): Pr
   };
 }
 
-export async function listNonBilled(db: D1Database, p: NonBilledQuery, now: Date): Promise<Page<NonBilledItem>> {
+const NON_BILLED_TAB_SQL: Record<NonBilledTab, string> = {
+  ready: "status = 'completed'",
+  open: "status IN ('active', 'on_hold')",
+};
+
+/**
+ * Every filtered row of the tab, oldest first, plus both tab counts. No pages: the browser sorts,
+ * pages, selects and exports them (the old count and ORDER BY already visited every filtered row),
+ * and the route's ETag turns the one-minute refresh into a 304 while nothing changed.
+ */
+export async function listNonBilled(db: D1Database, p: NonBilledQuery, now: Date): Promise<NonBilledResponse> {
   const today = todayInBusinessTz(now);
   const named: Record<string, unknown> = { today };
-  const where = [
-    "billing = 'not_billed'",
-    p.tab === "ready" ? "status = 'completed'" : "status IN ('active', 'on_hold')",
-  ];
-  commonFilters(where, named, p.am, p.q);
-  const page = pageOf(p.page);
-  named.limit = PAGE_SIZE;
-  named.offset = (page - 1) * PAGE_SIZE;
-  const w = where.join(" AND ");
+  const filters: string[] = [];
+  commonFilters(filters, named, p.am, p.q);
+  const w = ["billing = 'not_billed'", NON_BILLED_TAB_SQL[p.tab], ...filters].join(" AND ");
+  const both = ["billing = 'not_billed'", "status IN ('completed', 'active', 'on_hold')", ...filters].join(" AND ");
   const age = "CAST(julianday(:today) - julianday(date_iso) AS INTEGER)";
   const sql = new Sql(named);
-  const [totalRes, listRes] = await db.batch([
-    sql.bind(db, `SELECT count(*) AS n FROM dockets WHERE ${w}`),
+  const [countRes, listRes] = await db.batch([
+    sql.bind(
+      db,
+      `SELECT sum(${NON_BILLED_TAB_SQL.ready}) AS ready, sum(${NON_BILLED_TAB_SQL.open}) AS open FROM dockets WHERE ${both}`,
+    ),
     sql.bind(
       db,
       `SELECT *, ${age} AS age_days FROM dockets WHERE ${w}
-       ORDER BY age_days IS NULL, age_days DESC, CAST(work_order AS INTEGER) DESC LIMIT :limit OFFSET :offset`,
+       ORDER BY age_days IS NULL, age_days DESC, CAST(work_order AS INTEGER) DESC`,
     ),
   ]);
+  const c = countRes.results[0] as { ready: number | null; open: number | null };
   return {
     items: (listRes.results as Row[]).map((r) => ({
       ...toSummary(r, today),
       ageDays: r.age_days == null ? null : Number(r.age_days),
+      quotePo: (r.quote_po as string) ?? null,
     })),
-    total: Number((totalRes.results[0] as { n: number }).n),
-    page,
-    pageSize: PAGE_SIZE,
+    counts: { ready: Number(c.ready ?? 0), open: Number(c.open ?? 0) },
   };
 }
 

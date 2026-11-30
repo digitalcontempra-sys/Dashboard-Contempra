@@ -74,7 +74,11 @@ docketRoutes.get("/non-billed", async (c) => {
   const q = c.req.query();
   const tab = pick(q.tab, TABS, "ready");
   if (tab === null) return c.json({ error: "Invalid filter" }, 400);
-  return c.json(await listNonBilled(c.env.DB, { tab: tab!, am: await resolveAm(c.env.DB, q.am), q: q.q, page: Number(q.page) || 1 }, new Date()));
+  const now = new Date();
+  // Days (age) change with the Winnipeg date; anything else comes from data_version.
+  return cachedJson(c, [todayInBusinessTz(now)], async () =>
+    listNonBilled(c.env.DB, { tab: tab!, am: await resolveAm(c.env.DB, q.am), q: q.q }, now),
+  );
 });
 
 docketRoutes.get("/needs-review", async (c) => c.json(await listReview(c.env.DB)));
