@@ -26,7 +26,7 @@ Nunca hay scroll horizontal, a ningún ancho.
 ## Sincronía área ↔ dropdown ↔ menú ↔ URL
 
 - La fuente de verdad es `?area=<roleId>` (incluye `general`). Un valor desconocido = All areas.
-- Dropdown, menú y tarjetas resumen escriben la URL (`replace`, sin ensuciar el historial); los tres leen de ella.
+- Dropdown, menú y tarjetas resumen escriben la URL (entrada nueva en el historial: Atrás vuelve a All areas); los tres leen de ella.
 - El link del Main Dashboard (`/production?area=printer_fb`) aterriza en esa área.
 - Se quitan el scroll-y-resaltado de columna y la barra `BoardScrollbar` (ya no hay columnas).
 
@@ -67,9 +67,14 @@ Mientras llega la primera respuesta: esqueleto (tarjetas grises animadas, `aria-
 - Decisión: **cero consultas nuevas**. El cliente siempre pide el board completo (sin `area`), igual que la vista por defecto de hoy; los resúmenes y el filtrado por área se calculan en el navegador con reglas puras (`src/shared/boardAreas.ts`). Cambiar de área no hace refetch.
 - La consulta del board va por `idx_cards_status_role` (`status = 'active'`); el test de rows read comprueba con `EXPLAIN QUERY PLAN` que no hay `SCAN cards` ni `SCAN dockets`.
 - El servidor sigue aceptando `?area=` (otros usos y compatibilidad).
+- **ETag** en `/api/production-board` (`cachedJson`): `data_version` + fecha Winnipeg + `max(updated_at)` de las cards activas (índice `idx_cards_status_updated`, 1 entrada) + estado del setup de columnas. Guardar campos sube `version` sin tocar `data_version`; sin el `updated_at` el board entregaría un `version` viejo (409 al guardar). Mientras nada cambie, cada poll de 20 s es un 304 de ~3 filas.
+- **Límite de D1: 100 parámetros por consulta.** `toCardDTOs` pasaba un `?` por card/docket; con más de ~99 cards activas el board fallaba ("too many SQL variables"). Ahora pasa listas como un arreglo JSON (`json_each(?) j CROSS JOIN tabla`).
+- Las cards hermanas (pasos anteriores / siguiente) se leen con el índice cubriente `idx_cards_wo_job` (reemplaza `idx_cards_wo`) y se ordenan en JS. Medido en el seed de producción (533 cards activas): 8.5k → ~6.9k filas por 200.
 
 ## Decisiones anotadas
 
 - Conteos en el cliente en vez de un agregado SQL: Search es texto libre en el cliente, así que el agregado SQL no podría reflejarlo; y la lista completa ya se lee.
 - General se agrega al menú y al dropdown del board (el Main Dashboard no cambia).
 - En teléfono las tarjetas resumen van en una columna; los tiles de card, en dos (como My Cards).
+- `CardTile` muestra **Overdue** (no "Rush / Today") cuando la fecha ya pasó, también en My Cards: coincide con el orden y el resumen.
+- Los chips de bucket del board se envuelven en vez de desplazarse de lado (`BucketFilter wrap`).

@@ -118,10 +118,10 @@ export function ProductionBoard() {
             <Clock />
           </div>
           <div data-slot="filters" className="min-w-0 space-y-3">
-            <div className="flex flex-wrap gap-3">
-              <label className="flex min-w-0 flex-1 flex-col gap-1 text-[13px] font-medium text-text-2 sm:flex-none">
+            <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap">
+              <label className="flex min-w-0 flex-col gap-1 text-[13px] font-medium text-text-2">
                 Area
-                <select className="field sm:min-w-40" value={area ?? ""} onChange={(e) => pick(e.target.value || null)}>
+                <select className="field w-full sm:min-w-40" value={area ?? ""} onChange={(e) => pick(e.target.value || null)}>
                   <option value="">All areas</option>
                   {AREAS.map((r) => (
                     <option key={r} value={r}>
@@ -130,9 +130,9 @@ export function ProductionBoard() {
                   ))}
                 </select>
               </label>
-              <label className="flex min-w-0 flex-1 flex-col gap-1 text-[13px] font-medium text-text-2 sm:flex-none">
+              <label className="flex min-w-0 flex-col gap-1 text-[13px] font-medium text-text-2">
                 Person
-                <select className="field sm:min-w-40" value={person} onChange={(e) => setPerson(e.target.value)}>
+                <select className="field w-full sm:min-w-40" value={person} onChange={(e) => setPerson(e.target.value)}>
                   <option value="">Everyone</option>
                   {(people.data ?? []).map((p) => (
                     <option key={p.id} value={String(p.id)}>
@@ -141,7 +141,7 @@ export function ProductionBoard() {
                   ))}
                 </select>
               </label>
-              <label className="flex min-w-48 flex-1 flex-col gap-1 text-[13px] font-medium text-text-2 md:max-w-sm">
+              <label className="col-span-2 flex min-w-0 flex-col gap-1 text-[13px] font-medium text-text-2 sm:min-w-48 sm:flex-1 md:max-w-sm">
                 Search
                 <span className="relative block">
                   <Icon name="search" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-text-3" />

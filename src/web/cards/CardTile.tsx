@@ -1,4 +1,6 @@
+import { cardUrgency } from "../../shared/boardAreas";
 import { AREA_LABEL } from "../../shared/cards";
+import { todayInBusinessTz } from "../../shared/rules";
 import { STAGE_STATUS } from "../../shared/handoff";
 import type { CardDTO } from "../../shared/types";
 import { useAuth } from "../auth";
@@ -40,7 +42,7 @@ export function CardTile({ card, onOpen, noMembers }: { card: CardDTO; onOpen: (
         {waiting ? (
           <span className="text-[11px] font-semibold text-text-3">Up next</span>
         ) : (
-          <BucketTag bucket={card.header.bucket} />
+          <BucketTag bucket={card.header.bucket} overdue={cardUrgency(card, todayInBusinessTz(new Date())) === "overdue"} />
         )}
         {card.claimedBy && (
           <span className="text-[11px] text-text-2">

@@ -217,6 +217,9 @@ describe("Production Board: one area", () => {
     renderBoard("/production?area=printer_fb");
     await screen.findByRole("heading", { name: "Print FB (5)" });
     expect(screen.getAllByText(/^#\d$/).map((e) => e.textContent)).toEqual(["#5", "#3", "#4", "#2", "#1"]);
+    // The overdue card says so (not "Rush / Today").
+    expect(within(screen.getByRole("button", { name: /work order 3,/ })).getByText("Overdue")).toBeInTheDocument();
+    expect(within(screen.getByRole("button", { name: /work order 5,/ })).queryByText("Overdue")).toBeNull();
   });
 
   it("an unknown area in the link shows All areas", async () => {

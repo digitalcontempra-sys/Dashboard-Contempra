@@ -51,7 +51,7 @@ A production dashboard for **Contempra Signs** (a sign shop in Winnipeg). It sit
   - Admin `Restore` (Production tab of a docket);
   - a full history.
   - **Read Docket** (button in the card header): a read-only panel with the docket grouped (Customer, Dates, Work, Address & service, Order, Notes from the sheet; no Link: the dashboard shows no Drive links, column P keeps it in the sheet) and **View PDF**. It never shows prices; Staff get a fresh price-free PDF. Spec `2026-11-24-read-docket-design.md`.
-- **Production Board** (managers): one column per area, plus `General`.
+- **Production Board** (managers; spec `2026-11-30-production-board-areas-design.md`): no side scroll. Header = Clock, filters (Area, Person, Search, bucket chips) and the `AreaMenu` in select mode (All areas, every area, General; folded on phones, `production.areasOpen`). **All areas** = one summary card per area (General last, gray): total, Rush/Today, Overdue, waiting / in progress, sent back, oldest, people (`src/shared/boardAreas.ts`, computed in the browser from the one board list, so filters change the counts). **One area** (`?area=<roleId>`, the source of truth for dropdown + menu; Back returns to All areas) = its cards in the My Cards grid, Rush/Today → Overdue → due date → undated. Skeleton while loading.
 - **Notifications.** A chime, a pulsing badge and the tab title. On iPhone, sound needs a tap first, so the app shows "Tap anywhere to turn on sound".
 - **Task Cards.** Yellow sticky notes from one person to another, with Done. My Cards has the filter All / Docket cards / Task cards / Sent by me / History.
   - A person can write a **note to self** ("Me" first in the To list). It is seen from the start and sets `done_seen_at` on Done, so it raises no badge, chime or done alert. It is left out of Sent by me.
@@ -135,7 +135,7 @@ src/web/
   tasks/               NewTaskCard, TaskCards (tile, view, Sent by me)
   components/          Layout (nav, badge, sound toggle), DocketList, DocketDetail (tabs), DocketHistory, AreaChip/AreaLegend, BucketChip
   docket/              DocketPaper (paper replica), ProductionPanel (route editor), DocketPdf, afterSave
-migrations/            0001–0016 (D1). Add new ones as 0017_*.sql; never edit an applied one
+migrations/            0001–0017 (D1). Add new ones as 0018_*.sql; never edit an applied one
 data/catalogs/         material lists: roll-print, flatbed (Print FB), laminate (Laminate Roll)
 scripts/               publish.ps1, set-google-secrets.ps1, dev-setup.mjs, create-admin.mjs, import-fixture.mjs, xlsx_to_values.py
 test/                  shared/ (pure), worker/ (vitest-pool-workers + fakes), web/ (jsdom + mockApi)
@@ -194,7 +194,7 @@ test/                  shared/ (pure), worker/ (vitest-pool-workers + fakes), we
    5. Have a fresh reviewer check the whole branch, and fix what it finds that matters.
    6. Ask "¿Hago merge a main y publico?"
 3. **Verification before saying "done":**
-   - `npx vitest run` passes (today 602 tests).
+   - `npx vitest run` passes (today 623 tests).
    - `npm run typecheck` is clean.
    - For UI changes, check the page in the local preview, including phone width 375 px: no horizontal scroll.
 4. **Commit messages:**
@@ -295,7 +295,8 @@ git push origin main
 - **Cards stay white in dark mode.** They carry the `.force-light` class, which reapplies the light tokens.
 - **Area chip text uses per-area `--area-*-ink` tokens.** A test enforces AA contrast in both themes.
 - **Modals keep `onClose` in a ref.** A parent refresh (the dashboard refetches every 30 s, the alerts poll every 20 s) must not steal focus or repeat side effects.
-- **Polling:** the alerts poll (`/api/my-cards/summary`) runs every 20 s for every signed-in user (anyone can receive Task Cards), every 60 s in a hidden tab. The dashboard list and header refetch every 30 s (History every 5 min) and pause in a hidden tab (TanStack default).
+- **Polling:** the alerts poll (`/api/my-cards/summary`) runs every 20 s for every signed-in user (anyone can receive Task Cards), every 60 s in a hidden tab. The dashboard list and header refetch every 30 s (History every 5 min), the Production Board every 20 s (always the whole board; ETag adds the newest active card `updated_at`, because field saves do not bump `data_version`); all pause in a hidden tab (TanStack default).
+- **D1 allows 100 bound parameters per statement.** Pass lists as one JSON array (`json_each(?) j CROSS JOIN t ON t.id = j.value`), never one `?` per item (`toCardDTOs` broke with >99 active cards).
 - **D1 rows read (free plan: 5M/day).** Spec `2026-11-27-d1-rows-read-design.md`. D1 counts every index entry, table row and temp-table (sort, GROUP BY) row visited. Rules:
   - Polled routes go through `cachedJson` (`src/worker/http/etag.ts`): ETag from `data_version` (bumped by triggers, migration 0015) → 304 while nothing changed. A new table a polled view reads needs the same three triggers; a new card column a tile shows goes in the `cards` UPDATE trigger's WHEN.
   - Hot-path queries must use the covering indexes (`idx_dockets_status_cover`, `_status_date`, `_am_cover`, `_wo_num`): select only their columns before the page, full rows for the page alone. `test/worker/rowsRead.test.ts` measures them on a production-sized seed and fails on `SCAN dockets`.
