@@ -44,7 +44,7 @@ export function AccountManagerSelect({ value, onChange }: { value: string; onCha
             {p.name}
           </option>
         ))}
-        {!known && <option value={value}>{value}</option>}
+        {!known && <option value={value}>{value.startsWith("u:") ? "Unknown account manager" : value}</option>}
         {other.length > 0 && (
           <optgroup label="Other">
             {other.map((code) => (

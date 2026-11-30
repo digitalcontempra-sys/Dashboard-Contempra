@@ -7,7 +7,7 @@
 import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { dashboardSummary } from "../../src/worker/dashboard/summary";
-import { listAccountManagers, listDockets, type DocketQuery } from "../../src/worker/db/dockets";
+import { listAccountManagers, listDockets, listNonBilled, type DocketQuery } from "../../src/worker/db/dockets";
 import { meter, queryPlan } from "./d1Meter";
 
 const NOW = new Date("2026-11-27T18:00:00Z");
@@ -93,6 +93,15 @@ describe("D1 rows read on the hot paths", () => {
     expect(people.rows).toBeLessThan(3_200);
     await expectNoDocketScan(people.sqls);
     expect((await measureList({ view: "on_hold" })).rows).toBeLessThan(400);
+  });
+
+  it("Non-Billed with a person's codes searches the account-manager index", async () => {
+    for (const tab of ["open", "ready"] as const) {
+      const m = meter(env.DB);
+      await listNonBilled(m.db, { tab, am: ["JS", "KL", "RT"] }, NOW);
+      expect(m.read(), tab).toBeLessThan(tab === "open" ? 400 : 3_200);
+      await expectNoDocketScan(m.sqls);
+    }
   });
 
   it("History walks the newest work orders instead of sorting every closed docket", async () => {

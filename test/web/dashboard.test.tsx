@@ -184,6 +184,15 @@ describe("Main Dashboard", () => {
     await waitFor(() => expect((select as HTMLSelectElement).selectedOptions[0]?.textContent).toBe("DB"));
   });
 
+  it("a person who no longer has codes shows as Unknown account manager, not the raw value", async () => {
+    setup();
+    renderApp("/dashboard?am=u:99");
+    const select = await screen.findByRole("combobox", { name: "Account Manager" });
+    await waitFor(() =>
+      expect((select as HTMLSelectElement).selectedOptions[0]?.textContent).toBe("Unknown account manager"),
+    );
+  });
+
   it("switching to On Hold and History requests those views", async () => {
     const { calls } = setup();
     renderApp("/dashboard?bucket=upcoming");
