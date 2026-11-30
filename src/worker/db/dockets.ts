@@ -366,31 +366,24 @@ export async function listAccountManagers(db: D1Database, now = new Date()): Pro
 }
 
 /**
- * The account-manager filter: each person with codes once, by name (A-Z), with all their codes; then
- * the codes in column J that nobody owns. Reads the cached code list plus the small user tables.
+ * The account-manager filter: each person with codes once, by name (A-Z), with all their codes.
+ * Codes in column J that nobody owns get no option (All Account Managers still shows their dockets).
+ * Reads only the small user tables.
  */
-export async function accountManagerOptions(db: D1Database, now = new Date()): Promise<AccountManagerOptions> {
-  const [list, { results }] = await Promise.all([
-    listAccountManagers(db, now),
-    db
-      .prepare(
-        `SELECT u.id, u.full_name, c.code FROM user_codes c JOIN users u ON u.id = c.user_id
-         ORDER BY u.full_name COLLATE NOCASE, u.id, c.sort`,
-      )
-      .all<{ id: number; full_name: string; code: string }>(),
-  ]);
+export async function accountManagerOptions(db: D1Database): Promise<AccountManagerOptions> {
+  const { results } = await db
+    .prepare(
+      `SELECT u.id, u.full_name, c.code FROM user_codes c JOIN users u ON u.id = c.user_id
+       ORDER BY u.full_name COLLATE NOCASE, u.id, c.sort`,
+    )
+    .all<{ id: number; full_name: string; code: string }>();
   const people: AccountManagerOptions["people"] = [];
   for (const r of results) {
     const last = people[people.length - 1];
     if (last?.id === r.id) last.codes.push(r.code);
     else people.push({ id: r.id, name: r.full_name, codes: [r.code] });
   }
-  const owned = new Set(results.map((r) => r.code));
-  const other = list
-    .map((a) => a.accountManager)
-    .filter((c) => !owned.has(c))
-    .sort();
-  return { people, other };
+  return { people };
 }
 
 /** `am` from the URL: `u:<user id>` = all of that person's codes (none for an unknown id), else one code. */

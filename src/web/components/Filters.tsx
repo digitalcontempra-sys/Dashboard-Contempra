@@ -26,14 +26,13 @@ export function SearchBox({ value, onChange }: { value: string; onChange: (v: st
 }
 
 /**
- * Each person with codes once, by name (value `u:<id>`: all their codes), then the codes in column J
- * nobody owns under "Other". A single code from an old link stays selectable.
+ * Each person with codes once, by name (value `u:<id>`: all their codes). Codes in column J that
+ * nobody owns get no option. A single code from an old link stays selected.
  */
 export function AccountManagerSelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const { data } = useAccountManagers();
   const people = data?.people ?? [];
-  const other = data?.other ?? [];
-  const known = value === "" || people.some((p) => `u:${p.id}` === value) || other.includes(value);
+  const known = value === "" || people.some((p) => `u:${p.id}` === value);
   return (
     <label className="block shrink-0">
       <span className="sr-only">Account Manager</span>
@@ -45,15 +44,6 @@ export function AccountManagerSelect({ value, onChange }: { value: string; onCha
           </option>
         ))}
         {!known && <option value={value}>{value.startsWith("u:") ? "Unknown account manager" : value}</option>}
-        {other.length > 0 && (
-          <optgroup label="Other">
-            {other.map((code) => (
-              <option key={code} value={code}>
-                {code}
-              </option>
-            ))}
-          </optgroup>
-        )}
       </select>
     </label>
   );

@@ -27,7 +27,7 @@ function setup(s = summary()) {
     "GET /api/auth/me": () => managerUser,
     "GET /api/dockets": () => emptyList,
     "GET /api/dashboard/summary": () => s,
-    "GET /api/account-managers": () => ({ people: [], other: [] }),
+    "GET /api/account-managers": () => ({ people: [] }),
     "GET /api/my-cards/summary": () => ({ newCount: 0, activeCount: 0, soundOn: true }),
   });
 }

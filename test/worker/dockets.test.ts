@@ -153,7 +153,7 @@ describe("docket routes", () => {
     expect((await api("/api/needs-review", { cookie: mgr })).status).toBe(200);
     expect((await api("/api/account-managers", { cookie: mgr })).status).toBe(200);
   });
-  it("account managers: people by name with all their codes, then unowned codes under Other", async () => {
+  it("account managers: only people, by name, with all their codes (unowned codes get no option)", async () => {
     await resetAuthTables();
     const danni = await createUser("danni", "manager");
     const ali = await createUser("ali", "manager");
@@ -173,8 +173,6 @@ describe("docket routes", () => {
         { id: ali, name: "ali", codes: ["ALI"] },
         { id: danni, name: "Danni", codes: ["DA", "DB"] },
       ],
-      // Codes in column J that nobody owns, A-Z (DB belongs to Danni).
-      other: ["JB", "MB"],
     });
 
     // A person filters by all their codes; a single code still works.
