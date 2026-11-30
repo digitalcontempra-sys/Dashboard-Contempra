@@ -1,8 +1,9 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BoardDTO, CardEventDTO } from "../../src/shared/types";
+import { AppRoutes } from "../../src/web/App";
 import { DocketDetail } from "../../src/web/components/DocketDetail";
 import { Providers } from "../../src/web/providers";
 import { makeCard } from "./cardFixtures";
@@ -32,70 +33,123 @@ const base = {
   "GET /api/assignees": () => [{ id: 5, fullName: "Erin Lee", roles: ["printer_roll"] }],
 };
 
-describe("Production Board", () => {
-  it("shows a column per area with counts", async () => {
-    mockApi({ ...base, "GET /api/auth/me": () => managerUser, "GET /api/production-board": () => board() });
-    renderApp("/production");
-    expect(await screen.findByRole("heading", { name: "Laminate (2)" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Design (0)" })).toBeInTheDocument();
-    expect(screen.getByText("No one has this role")).toBeInTheDocument();
-  });
+const far = (dueIso: string | null, bucket: "rush_today" | "upcoming" | "no_due_date") => ({ ...makeCard().header, dueIso, bucket });
 
-  it("filters by person", async () => {
-    const { calls } = mockApi({ ...base, "GET /api/auth/me": () => managerUser, "GET /api/production-board": () => board() });
-    renderApp("/production");
-    await screen.findByRole("heading", { name: "Laminate (2)" });
-    await userEvent.selectOptions(screen.getByLabelText("Person"), "5");
-    await waitFor(() => expect(calls.some((c) => c.url.pathname === "/api/production-board" && c.url.searchParams.get("user") === "5")).toBe(true));
-  });
+function Where() {
+  const l = useLocation();
+  return <output data-testid="where">{l.pathname + l.search}</output>;
+}
+function renderBoard(path = "/production") {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <Providers>
+        <AppRoutes />
+        <Where />
+      </Providers>
+    </MemoryRouter>,
+  );
+}
+const where = () => screen.getByTestId("where").textContent;
+const manager = (over: Partial<BoardDTO> = {}) =>
+  mockApi({ ...base, "GET /api/auth/me": () => managerUser, "GET /api/production-board": () => board(over) });
+const areaGrid = () => screen.getByRole("list", { name: "Areas" });
+const menu = () => screen.getByRole("region", { name: "Areas · Open board" });
 
-  it("search narrows the cards by work order, customer or person", async () => {
-    mockApi({
-      ...base,
-      "GET /api/auth/me": () => managerUser,
-      "GET /api/production-board": () =>
-        board({
-          columns: [
+describe("Production Board: All areas", () => {
+  it("shows one summary card per area, General last, with only the parts that are not zero", async () => {
+    manager({
+      columns: [
+        { roleId: "designer", area: "Design", cards: [] },
+        {
+          roleId: "laminate_roll",
+          area: "Laminate",
+          cards: [
             {
-              roleId: "laminate_roll",
-              area: "Laminate",
-              cards: [
-                { ...makeCard({ id: 1, workOrder: "91480" }), noMembers: false },
-                { ...makeCard({ id: 2, workOrder: "91290", header: { ...makeCard().header, customer: "Central Display" }, assigneeIds: [5] }), noMembers: false },
-              ],
+              ...makeCard({ id: 1, workOrder: "9123", header: far("2000-01-01", "rush_today"), activatedAt: "2000-01-01T12:00:00Z", assigneeIds: [5] }),
+              noMembers: false,
             },
+            { ...makeCard({ id: 2, workOrder: "9124", header: far(null, "rush_today"), claimedBy: { id: 6, name: "Mike Stone" } }), noMembers: false },
           ],
-        }),
+        },
+        { roleId: "general", area: "General", cards: [] },
+      ],
     });
-    renderApp("/production");
-    await screen.findByRole("heading", { name: "Laminate (2)" });
-    const search = screen.getByRole("searchbox", { name: "Search" });
-    await userEvent.type(search, "central");
-    expect(screen.getByRole("heading", { name: "Laminate (1)" })).toBeInTheDocument();
-    expect(screen.getByText("#91290")).toBeInTheDocument();
-    await userEvent.clear(search);
-    await userEvent.type(search, "9148");
-    expect(screen.getByText("#91480")).toBeInTheDocument();
-    expect(screen.queryByText("#91290")).toBeNull();
-    await userEvent.clear(search);
-    await userEvent.type(search, "erin");
-    expect(screen.getByText("#91290")).toBeInTheDocument();
-    expect(screen.queryByText("#91480")).toBeNull();
+    renderBoard();
+    const lam = await screen.findByRole("button", { name: "Open Laminate: 2 cards" });
+    expect(within(lam).getByText("1 Rush/Today")).toBeInTheDocument();
+    expect(within(lam).getByText("1 Overdue")).toBeInTheDocument();
+    expect(within(lam).getByText("1 waiting to start · 1 in progress")).toBeInTheDocument();
+    expect(within(lam).getByText(/^Oldest: \d+ days · #9123$/)).toBeInTheDocument();
+    expect(within(lam).getByText("People: Erin, Mike")).toBeInTheDocument();
+    expect(within(lam).queryByText(/sent back/)).toBeNull();
+    const design = screen.getByRole("button", { name: "Open Design: 0 cards" });
+    expect(within(design).queryByText(/waiting|Oldest|People|Rush/)).toBeNull();
+    // Every area in order, General last.
+    const names = within(areaGrid())
+      .getAllByRole("button")
+      .map((b) => b.getAttribute("data-area"));
+    expect(names[0]).toBe("designer");
+    expect(names.at(-1)).toBe("general");
+    expect(names).toHaveLength(12);
   });
 
-  it("has a scroll bar above the columns that moves the board sideways", async () => {
-    mockApi({ ...base, "GET /api/auth/me": () => managerUser, "GET /api/production-board": () => board() });
-    renderApp("/production");
+  it("asks for the whole board and never scrolls sideways", async () => {
+    const { calls } = manager();
+    renderBoard("/production?area=laminate_roll");
     await screen.findByRole("heading", { name: "Laminate (2)" });
-    const bar = screen.getByRole("scrollbar", { name: "Scroll areas" });
-    const board_ = document.getElementById(bar.getAttribute("aria-controls")!)!;
-    Object.defineProperty(board_, "scrollWidth", { configurable: true, value: 2000 });
-    Object.defineProperty(board_, "clientWidth", { configurable: true, value: 1000 });
-    bar.focus();
-    await userEvent.keyboard("{ArrowRight}");
-    expect(board_.scrollLeft).toBeGreaterThan(0);
-    await userEvent.keyboard("{End}");
-    expect(board_.scrollLeft).toBe(1000);
+    const boards = calls.filter((c) => c.url.pathname === "/api/production-board");
+    expect(boards.length).toBeGreaterThan(0);
+    expect(boards.every((c) => !c.url.searchParams.has("area"))).toBe(true);
+    expect(screen.queryByRole("scrollbar")).toBeNull();
+  });
+
+  it("filters by person on the server", async () => {
+    const { calls } = manager();
+    renderBoard();
+    await screen.findByRole("button", { name: "Open Laminate: 2 cards" });
+    await userEvent.selectOptions(screen.getByLabelText("Person"), "5");
+    await waitFor(() =>
+      expect(calls.some((c) => c.url.pathname === "/api/production-board" && c.url.searchParams.get("user") === "5")).toBe(true),
+    );
+  });
+
+  it("search changes the counts, in the cards and in the menu", async () => {
+    manager({
+      columns: [
+        {
+          roleId: "laminate_roll",
+          area: "Laminate",
+          cards: [
+            { ...makeCard({ id: 1, workOrder: "91480" }), noMembers: false },
+            { ...makeCard({ id: 2, workOrder: "91290", header: { ...makeCard().header, customer: "Central Display" } }), noMembers: false },
+          ],
+        },
+      ],
+    });
+    renderBoard();
+    await screen.findByRole("button", { name: "Open Laminate: 2 cards" });
+    await userEvent.type(screen.getByRole("searchbox", { name: "Search" }), "central");
+    expect(screen.getByRole("button", { name: "Open Laminate: 1 card" })).toBeInTheDocument();
+    expect(within(menu()).getByRole("button", { name: "Laminate 1" })).toBeInTheDocument();
+  });
+
+  it("shows a skeleton while the board loads", async () => {
+    mockApi({ ...base, "GET /api/auth/me": () => managerUser, "GET /api/production-board": () => new Promise(() => undefined) });
+    renderBoard();
+    expect(await screen.findByLabelText("Loading the board")).toHaveAttribute("aria-busy", "true");
+  });
+
+  it("the areas menu is folded on a phone until opened, remembered apart from the Main Dashboard", async () => {
+    localStorage.removeItem("production.areasOpen");
+    localStorage.removeItem("dashboard.areasOpen");
+    manager();
+    renderBoard();
+    const toggle = await screen.findByRole("button", { name: "Areas · Open board", expanded: false });
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(localStorage.getItem("production.areasOpen")).toBe("1");
+    expect(localStorage.getItem("dashboard.areasOpen")).toBeNull();
+    localStorage.removeItem("production.areasOpen");
   });
 
   it("tells the admin when the sheet columns are not set up", async () => {
@@ -108,6 +162,77 @@ describe("Production Board", () => {
     mockApi({ ...base, "GET /api/auth/me": () => staffUser, "GET /api/my-cards": () => [] });
     renderApp("/production");
     expect(await screen.findByRole("heading", { name: "My Cards" })).toBeInTheDocument();
+  });
+});
+
+describe("Production Board: one area", () => {
+  it("a summary card picks the area: the URL, the Area dropdown and the menu follow", async () => {
+    manager();
+    renderBoard();
+    await userEvent.click(await screen.findByRole("button", { name: "Open Laminate: 2 cards" }));
+    expect(where()).toBe("/production?area=laminate_roll");
+    expect(screen.getByLabelText("Area")).toHaveValue("laminate_roll");
+    expect(within(menu()).getByRole("button", { name: "Laminate 2" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(menu()).getByRole("button", { name: "All areas 2" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("heading", { name: "Laminate (2)" })).toBeInTheDocument();
+    expect(screen.getByText("#1")).toBeInTheDocument();
+    expect(screen.getByText("No one has this role")).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Areas" })).toBeNull();
+  });
+
+  it("the link from the Main Dashboard lands on that area; All areas goes back", async () => {
+    manager();
+    renderBoard("/production?area=laminate_roll");
+    expect(await screen.findByRole("heading", { name: "Laminate (2)" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Area")).toHaveValue("laminate_roll");
+    await userEvent.click(within(menu()).getByRole("button", { name: "All areas 2" }));
+    expect(where()).toBe("/production");
+    expect(screen.getByLabelText("Area")).toHaveValue("");
+    expect(await screen.findByRole("list", { name: "Areas" })).toBeInTheDocument();
+  });
+
+  it("the Area dropdown and the menu pick an area too, General included", async () => {
+    manager();
+    renderBoard();
+    await screen.findByRole("button", { name: "Open Laminate: 2 cards" });
+    await userEvent.selectOptions(screen.getByLabelText("Area"), "general");
+    expect(where()).toBe("/production?area=general");
+    expect(screen.getByText("No active cards in General.")).toBeInTheDocument();
+    await userEvent.click(within(menu()).getByRole("button", { name: "Design 0" }));
+    expect(where()).toBe("/production?area=designer");
+    expect(screen.getByLabelText("Area")).toHaveValue("designer");
+  });
+
+  it("orders the cards: Rush / Today, Overdue, nearest due date, undated last", async () => {
+    const c = (id: number, header: ReturnType<typeof far>) => ({ ...makeCard({ id, workOrder: String(id), roleId: "printer_fb", header }), noMembers: false });
+    manager({
+      columns: [
+        {
+          roleId: "printer_fb",
+          area: "Print FB",
+          cards: [c(1, far(null, "no_due_date")), c(2, far("2999-02-01", "upcoming")), c(3, far("2000-01-01", "rush_today")), c(4, far("2999-01-01", "upcoming")), c(5, far(null, "rush_today"))],
+        },
+      ],
+    });
+    renderBoard("/production?area=printer_fb");
+    await screen.findByRole("heading", { name: "Print FB (5)" });
+    expect(screen.getAllByText(/^#\d$/).map((e) => e.textContent)).toEqual(["#5", "#3", "#4", "#2", "#1"]);
+  });
+
+  it("an unknown area in the link shows All areas", async () => {
+    manager();
+    renderBoard("/production?area=nope");
+    expect(await screen.findByRole("list", { name: "Areas" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Area")).toHaveValue("");
+  });
+
+  it("an empty area says so, and hints at the filters when they are on", async () => {
+    manager();
+    renderBoard("/production?area=designer");
+    expect(await screen.findByText("No active cards in Design.")).toBeInTheDocument();
+    expect(screen.queryByText("Try clearing the filters.")).toBeNull();
+    await userEvent.type(screen.getByRole("searchbox", { name: "Search" }), "zzz");
+    expect(screen.getByText("Try clearing the filters.")).toBeInTheDocument();
   });
 });
 

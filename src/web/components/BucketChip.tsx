@@ -14,7 +14,10 @@ export function BucketFilter<T extends DashSection>({
   counts,
   onChange,
   options = BUCKETS as { id: T; label: string }[],
+  wrap = false,
 }: {
+  /** The chips wrap onto more lines instead of scrolling sideways (Production Board). */
+  wrap?: boolean;
   value: T | null;
   counts?: Record<T, number>;
   onChange: (b: T | null) => void;
@@ -27,7 +30,7 @@ export function BucketFilter<T extends DashSection>({
       active ? `border-transparent ${tone ?? "bg-text text-[var(--bg)]"}` : "border-border bg-surface text-text-2 shadow-card hover:bg-surface-strong hover:text-text"
     }`;
   return (
-    <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:mx-0 md:px-0">
+    <div className={wrap ? "flex flex-wrap gap-2" : "-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:mx-0 md:px-0"}>
       <button
         type="button"
         aria-pressed={value === null}

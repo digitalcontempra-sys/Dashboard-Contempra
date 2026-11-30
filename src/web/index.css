@@ -462,6 +462,35 @@ body {
     grid-template-areas: "clock cards" "sel cards" "areas areas" "chips chips";
   }
 }
+/*
+ * Production Board header: clock and filters on the left, the Areas menu on the right (1280+, when
+ * the sidebar leaves room for both). Narrower: clock, filters, areas, one under the other.
+ */
+.board-head {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "clock" "filters" "areas";
+}
+.board-head > [data-slot] {
+  min-width: 0;
+}
+.board-head > [data-slot="clock"] { grid-area: clock; }
+.board-head > [data-slot="filters"] { grid-area: filters; }
+.board-head > [data-slot="areas"] { grid-area: areas; }
+@media (min-width: 1280px) {
+  .board-head {
+    gap: 16px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 24rem);
+    grid-template-rows: auto 1fr;
+    grid-template-areas: "clock areas" "filters areas";
+  }
+}
+@media (min-width: 1440px) {
+  .board-head {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 28rem);
+  }
+}
 @media (min-width: 1680px) {
   .dash-head {
     grid-template-columns: minmax(0, 1.12fr) minmax(0, 2.05fr) minmax(0, 1.18fr);

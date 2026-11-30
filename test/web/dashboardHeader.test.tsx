@@ -135,9 +135,7 @@ describe("links into other pages", () => {
     expect(await screen.findByRole("tab", { name: "Task cards" })).toHaveAttribute("aria-selected", "true");
   });
 
-  it("the Production Board scrolls to and highlights ?area=", async () => {
-    const scroll = vi.fn();
-    Element.prototype.scrollIntoView = scroll;
+  it("the Production Board opens on the area in ?area=", async () => {
     mockApi({
       "GET /api/auth/me": () => managerUser,
       "GET /api/my-cards/summary": () => ({ newCount: 0, activeCount: 0, soundOn: true }),
@@ -152,10 +150,8 @@ describe("links into other pages", () => {
       }),
     });
     renderApp("/production?area=laminate_roll");
-    const col = await screen.findByRole("region", { name: "Laminate" });
-    await waitFor(() => expect(scroll).toHaveBeenCalled());
-    expect(scroll.mock.contexts[0]).toBe(col);
-    expect(col).toHaveAttribute("data-highlight", "true");
-    expect(screen.getByRole("region", { name: "Design" })).not.toHaveAttribute("data-highlight");
+    expect(await screen.findByRole("heading", { name: "Laminate (0)" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Area")).toHaveValue("laminate_roll");
+    expect(screen.queryByRole("list", { name: "Areas" })).toBeNull();
   });
 });
