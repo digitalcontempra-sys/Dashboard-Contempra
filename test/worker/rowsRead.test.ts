@@ -158,9 +158,9 @@ describe("D1 rows read on the hot paths", () => {
       }
     });
 
-    it("the board's ETag stamp reads one index entry, not the cards", async () => {
+    it("the board's ETag stamp reads a few single rows, not the cards", async () => {
       const m = meter(env.DB);
-      expect(await boardStamp(m.db)).toBe("t//0"); // the seed's updated_at, no setup yet
+      expect(await boardStamp(m.db)).toMatch(/^\d+\/\/0$/); // board_version, no setup yet
       expect(m.read()).toBeLessThanOrEqual(4);
       for (const q of m.sqls) expect(await queryPlan(q), q).not.toMatch(/^SCAN cards/m);
     });

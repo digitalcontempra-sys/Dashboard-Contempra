@@ -91,17 +91,17 @@ export async function productionColumnsReady(db: D1Database): Promise<boolean> {
 
 /**
  * What the board's ETag adds to data_version: a field save changes a card's version (the board must
- * not hand out a stale one) without bumping data_version, and the sheet setup changes the banner.
- * Reads one index entry and the settings rows.
+ * not hand out a stale one) without bumping data_version, so it bumps board_version (migration 0018);
+ * the sheet setup changes the banner. Reads a few single rows.
  */
 export async function boardStamp(db: D1Database): Promise<string> {
   const r = await db
     .prepare(
-      `SELECT (SELECT max(updated_at) FROM cards WHERE status = 'active') AS cards,
+      `SELECT (SELECT v FROM board_version WHERE id = 1) AS cards,
               (SELECT value FROM app_settings WHERE key = 'production_columns') AS cols`,
     )
-    .first<{ cards: string | null; cols: string | null }>();
-  return [r?.cards ?? "", r?.cols ?? "", (await statusColumnOn(db)) ? 1 : 0].join("/");
+    .first<{ cards: number | null; cols: string | null }>();
+  return [r?.cards ?? 0, r?.cols ?? "", (await statusColumnOn(db)) ? 1 : 0].join("/");
 }
 
 export async function board(

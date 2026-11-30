@@ -23,7 +23,7 @@ import { CARD_GRID } from "./MyCards";
 const AREAS: string[] = [...ROLE_ORDER, GENERAL_ROLE];
 const MENU_COLS = "grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-2 min-[90rem]:grid-cols-3";
 
-/** Every word must appear in the card's work order, customer, project, job, note or people. */
+/** Every word must appear in the card's work order, customer, project, job, note, people or crew. */
 function matches(c: CardDTO, query: string, names: Map<number, string>): boolean {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return true;
@@ -37,6 +37,7 @@ function matches(c: CardDTO, query: string, names: Map<number, string>): boolean
     c.header.accountManager,
     c.claimedBy?.name,
     c.from?.name,
+    c.teamName,
     ...c.assigneeIds.map((id) => names.get(id)),
   ]
     .filter(Boolean)
@@ -80,7 +81,8 @@ export function ProductionBoard() {
   // Picking an area is a step forward (Back returns to All areas); the view starts at its top.
   const results = useRef<HTMLDivElement>(null);
   const pick = (roleId: string | null) => {
-    if (roleId === area) return;
+    // Compared with the link itself, so All areas also clears an unknown ?area=.
+    if (roleId === asked) return;
     setParams((prev) => {
       const next = new URLSearchParams(prev);
       if (roleId) next.set("area", roleId);

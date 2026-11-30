@@ -135,7 +135,7 @@ src/web/
   tasks/               NewTaskCard, TaskCards (tile, view, Sent by me)
   components/          Layout (nav, badge, sound toggle), DocketList, DocketDetail (tabs), DocketHistory, AreaChip/AreaLegend, BucketChip
   docket/              DocketPaper (paper replica), ProductionPanel (route editor), DocketPdf, afterSave
-migrations/            0001–0017 (D1). Add new ones as 0018_*.sql; never edit an applied one
+migrations/            0001–0018 (D1). Add new ones as 0019_*.sql; never edit an applied one
 data/catalogs/         material lists: roll-print, flatbed (Print FB), laminate (Laminate Roll)
 scripts/               publish.ps1, set-google-secrets.ps1, dev-setup.mjs, create-admin.mjs, import-fixture.mjs, xlsx_to_values.py
 test/                  shared/ (pure), worker/ (vitest-pool-workers + fakes), web/ (jsdom + mockApi)
@@ -295,7 +295,7 @@ git push origin main
 - **Cards stay white in dark mode.** They carry the `.force-light` class, which reapplies the light tokens.
 - **Area chip text uses per-area `--area-*-ink` tokens.** A test enforces AA contrast in both themes.
 - **Modals keep `onClose` in a ref.** A parent refresh (the dashboard refetches every 30 s, the alerts poll every 20 s) must not steal focus or repeat side effects.
-- **Polling:** the alerts poll (`/api/my-cards/summary`) runs every 20 s for every signed-in user (anyone can receive Task Cards), every 60 s in a hidden tab. The dashboard list and header refetch every 30 s (History every 5 min), the Production Board every 20 s (always the whole board; ETag adds the newest active card `updated_at`, because field saves do not bump `data_version`); all pause in a hidden tab (TanStack default).
+- **Polling:** the alerts poll (`/api/my-cards/summary`) runs every 20 s for every signed-in user (anyone can receive Task Cards), every 60 s in a hidden tab. The dashboard list and header refetch every 30 s (History every 5 min), the Production Board every 20 s (always the whole board; its ETag adds `board_version`, bumped by a trigger on active-card field saves, which do not bump `data_version`); all pause in a hidden tab (TanStack default).
 - **D1 allows 100 bound parameters per statement.** Pass lists as one JSON array (`json_each(?) j CROSS JOIN t ON t.id = j.value`), never one `?` per item (`toCardDTOs` broke with >99 active cards).
 - **D1 rows read (free plan: 5M/day).** Spec `2026-11-27-d1-rows-read-design.md`. D1 counts every index entry, table row and temp-table (sort, GROUP BY) row visited. Rules:
   - Polled routes go through `cachedJson` (`src/worker/http/etag.ts`): ETag from `data_version` (bumped by triggers, migration 0015) → 304 while nothing changed. A new table a polled view reads needs the same three triggers; a new card column a tile shows goes in the `cards` UPDATE trigger's WHEN.

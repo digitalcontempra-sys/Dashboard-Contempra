@@ -122,15 +122,21 @@ describe("Production Board: All areas", () => {
           cards: [
             { ...makeCard({ id: 1, workOrder: "91480" }), noMembers: false },
             { ...makeCard({ id: 2, workOrder: "91290", header: { ...makeCard().header, customer: "Central Display" } }), noMembers: false },
+            { ...makeCard({ id: 3, workOrder: "91300", teamName: "Team A", assigneeIds: [5] }), noMembers: false },
           ],
         },
       ],
     });
     renderBoard();
-    await screen.findByRole("button", { name: "Open Laminate: 2 cards" });
-    await userEvent.type(screen.getByRole("searchbox", { name: "Search" }), "central");
+    await screen.findByRole("button", { name: "Open Laminate: 3 cards" });
+    const search = screen.getByRole("searchbox", { name: "Search" });
+    await userEvent.type(search, "central");
     expect(screen.getByRole("button", { name: "Open Laminate: 1 card" })).toBeInTheDocument();
     expect(within(menu()).getByRole("button", { name: "Laminate 1" })).toBeInTheDocument();
+    // A crew's card is found by the crew's name too.
+    await userEvent.clear(search);
+    await userEvent.type(search, "team a");
+    expect(screen.getByRole("button", { name: "Open Laminate: 1 card" })).toBeInTheDocument();
   });
 
   it("shows a skeleton while the board loads", async () => {
@@ -220,6 +226,9 @@ describe("Production Board: one area", () => {
     // The overdue card says so (not "Rush / Today").
     expect(within(screen.getByRole("button", { name: /work order 3,/ })).getByText("Overdue")).toBeInTheDocument();
     expect(within(screen.getByRole("button", { name: /work order 5,/ })).queryByText("Overdue")).toBeNull();
+    // So does the opened card.
+    await userEvent.click(screen.getByRole("button", { name: /work order 3,/ }));
+    expect(within(await screen.findByRole("dialog")).getByText("Overdue")).toBeInTheDocument();
   });
 
   it("an unknown area in the link shows All areas", async () => {
@@ -227,6 +236,9 @@ describe("Production Board: one area", () => {
     renderBoard("/production?area=nope");
     expect(await screen.findByRole("list", { name: "Areas" })).toBeInTheDocument();
     expect(screen.getByLabelText("Area")).toHaveValue("");
+    // All areas clears the bad link.
+    await userEvent.click(within(menu()).getByRole("button", { name: "All areas 2" }));
+    expect(where()).toBe("/production");
   });
 
   it("an empty area says so, and hints at the filters when they are on", async () => {

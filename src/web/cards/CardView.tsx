@@ -7,6 +7,8 @@ import { api } from "../api";
 import { useAuth } from "../auth";
 import { AreaChip } from "../components/AreaChip";
 import { BucketTag } from "../components/BucketChip";
+import { cardUrgency } from "../../shared/boardAreas";
+import { todayInBusinessTz } from "../../shared/rules";
 import { Icon } from "../components/Icon";
 import { ReadDocket } from "../docket/ReadDocket";
 import { CardFieldsEditor } from "./fields";
@@ -169,7 +171,7 @@ export function CardView({ card: initial, onClose }: { card: CardDTO; onClose: (
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-mono text-xs font-semibold text-text-3">Work Order #{card.workOrder}</span>
               <AreaChip roleId={card.roleId} size="md" />
-              <BucketTag bucket={card.header.bucket} />
+              <BucketTag bucket={card.header.bucket} overdue={cardUrgency(card, todayInBusinessTz(new Date())) === "overdue"} />
               {card.status === "waiting" && (
                 <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-semibold text-text-2">Up next</span>
               )}

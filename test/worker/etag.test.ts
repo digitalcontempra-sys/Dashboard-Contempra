@@ -62,23 +62,27 @@ describe("polled endpoints answer 304 when nothing changed", () => {
 });
 
 describe("Production Board ETag", () => {
-  it("a card field save (no data_version bump) still changes the board, so its version is never stale", async () => {
+  it("a card field save (no data_version bump) still changes the board, even one committed out of order", async () => {
     await env.DB.prepare(
       `INSERT INTO virtual_dockets (work_order, state, form_json, created_by, created_at, updated_by, updated_at) VALUES ('780', 'saved', '{}', ${s.ids.mgr}, 't', ${s.ids.mgr}, 't')`,
     ).run();
     await env.DB.prepare(
       "INSERT INTO cards (work_order, job_sort, job_name, step, role_id, assignee_ids, status, fields_json, version, updated_at) VALUES ('780', 0, 'J', 1, 'finishing', '[]', 'active', '{}', 1, '2026-11-30T10:00:00Z')",
     ).run();
+    // Another card saved later (its request started after the next one's): the newest updated_at.
+    await env.DB.prepare(
+      "INSERT INTO cards (work_order, job_sort, job_name, step, role_id, assignee_ids, status, fields_json, version, updated_at) VALUES ('780', 0, 'J', 2, 'designer', '[]', 'active', '{}', 1, '2026-11-30T10:00:09Z')",
+    ).run();
     const first = await api("/api/production-board", { cookie: s.manager });
     const tag = first.headers.get("etag")!;
     expect((await api("/api/production-board", { cookie: s.manager, headers: { "if-none-match": tag } })).status).toBe(304);
     await env.DB.prepare(
-      "UPDATE cards SET fields_json = '{\"notes\":\"x\"}', version = version + 1, updated_at = '2026-11-30T10:00:05Z' WHERE work_order = '780'",
+      "UPDATE cards SET fields_json = '{\"notes\":\"x\"}', version = version + 1, updated_at = '2026-11-30T10:00:05Z' WHERE work_order = '780' AND step = 1",
     ).run();
     const after = await api("/api/production-board", { cookie: s.manager, headers: { "if-none-match": tag } });
     expect(after.status).toBe(200);
-    const body = (await after.json()) as { columns: { cards: { workOrder: string; version: number }[] }[] };
-    expect(body.columns.flatMap((c) => c.cards).find((c) => c.workOrder === "780")?.version).toBe(2);
+    const body = (await after.json()) as { columns: { cards: { workOrder: string; roleId: string; version: number }[] }[] };
+    expect(body.columns.flatMap((c) => c.cards).find((c) => c.workOrder === "780" && c.roleId === "finishing")?.version).toBe(2);
   });
 
   it("setting up the production columns changes the board (its banner)", async () => {
@@ -101,6 +105,9 @@ describe("data_version triggers", () => {
       ["user_codes", `INSERT INTO user_codes (code, user_id, sort) VALUES ('QX', ${s.ids.mgr}, 1)`],
       ["user_roles", `INSERT INTO user_roles (user_id, role_id) VALUES (${s.ids.mgr}, 'designer')`],
       ["card_seen", `INSERT INTO card_seen (user_id, card_id, seen_at) VALUES (${s.ids.mgr}, (SELECT max(id) FROM cards), 't')`],
+      ["teams", "INSERT INTO teams (name, created_at) VALUES ('Team Z', 't')"],
+      ["teams rename", "UPDATE teams SET name = 'Team Y' WHERE name = 'Team Z'"],
+      ["teams delete", "DELETE FROM teams WHERE name = 'Team Y'"],
       ["dockets delete", "DELETE FROM dockets WHERE work_order = '778'"],
     ];
     for (const [name, sql] of steps) {
