@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { todayInBusinessTz } from "../../src/shared/rules";
@@ -186,20 +186,23 @@ describe("Non Billed Jobs table", () => {
     expect(all.indeterminate).toBe(false);
   });
 
-  it("a row click or Enter opens the docket; its checkbox does not", async () => {
+  it("a row click or Enter on the customer button opens the docket; its checkbox does not", async () => {
     setup();
     renderApp("/non-billed");
     await screen.findByText("Customer 119");
     await userEvent.click(screen.getByRole("checkbox", { name: "Select work order 1119" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.getByText("1 selected")).toBeInTheDocument();
-    await userEvent.click(screen.getByText("Customer 119"));
+    // Mouse: anywhere on the row (here the AM cell).
+    await userEvent.click(within(bodyRows()[0]).getByText("JB"));
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    const row = bodyRows()[0];
-    row.focus();
-    fireEvent.keyDown(row, { key: "Enter" });
+    // Keyboard and screen readers: a real button named after the docket; the row itself is not focusable.
+    expect(bodyRows()[0]).not.toHaveAttribute("tabindex");
+    const open = screen.getByRole("button", { name: "Open work order 1119, Customer 119" });
+    open.focus();
+    await userEvent.keyboard("{Enter}");
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
   });
 

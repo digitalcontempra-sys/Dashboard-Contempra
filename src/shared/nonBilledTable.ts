@@ -19,9 +19,10 @@ export type SortableRow = {
 /** Oldest first: the order the page always had. */
 export const DEFAULT_SORT: Sort = { key: "days", dir: "desc" };
 
+/** Like the server's CAST(work_order AS INTEGER): leading digits ("12345-1" is 12345), text is 0. */
 const woNum = (wo: string) => {
-  const n = Number(wo);
-  return Number.isFinite(n) ? n : Number.NEGATIVE_INFINITY;
+  const n = parseInt(wo, 10);
+  return Number.isNaN(n) ? 0 : n;
 };
 
 const VALUE: Record<SortKey, (r: SortableRow) => string | number | null> = {

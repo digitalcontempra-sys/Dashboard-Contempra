@@ -99,16 +99,12 @@ export function NonBilledTable({
           {rows.map((d) => {
             const marked = selected.has(d.workOrder);
             return (
+              // The whole row opens the docket with the mouse; the keyboard and screen readers use the
+              // customer button (no interactive row around the checkbox).
               <tr
                 key={d.workOrder}
-                tabIndex={0}
                 onClick={() => onOpen(d.workOrder)}
-                onKeyDown={(e) => {
-                  if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
-                  e.preventDefault();
-                  onOpen(d.workOrder);
-                }}
-                className={`cursor-pointer border-t border-border transition-colors first:border-t-0 hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${marked ? "bg-accent-soft hover:bg-accent-soft" : ""}`}
+                className={`cursor-pointer border-t border-border transition-colors first:border-t-0 hover:bg-surface-2 focus-within:bg-surface-2 ${marked ? "bg-accent-soft hover:bg-accent-soft" : ""}`}
               >
                 {/* The checkbox cell never opens the docket. */}
                 <td className="w-10 pl-2 sm:pl-3" onClick={(e) => e.stopPropagation()}>
@@ -124,11 +120,19 @@ export function NonBilledTable({
                 </td>
                 <td className={`${TD} ${SM} font-mono text-[12.5px] font-semibold whitespace-nowrap tabular-nums`}>{d.workOrder}</td>
                 <td className={`${TD} w-[60%] max-w-0 sm:w-[40%] md:w-[30%] xl:w-[24%]`} title={d.customer ?? undefined}>
-                  {/* Phone: the work order sits above the customer, so the name keeps its width. */}
-                  <span className="block font-mono text-[11px] font-semibold text-text-3 tabular-nums sm:hidden" aria-hidden="true">
-                    #{d.workOrder}
-                  </span>
-                  <span className="block truncate font-medium">{d.customer ?? "—"}</span>
+                  <button
+                    type="button"
+                    className="block w-full rounded-md text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    aria-label={`Open work order ${d.workOrder}, ${d.customer ?? "no customer"}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onOpen(d.workOrder);
+                    }}
+                  >
+                    {/* Phone: the work order sits above the customer, so the name keeps its width. */}
+                    <span className="block font-mono text-[11px] font-semibold text-text-3 tabular-nums sm:hidden">#{d.workOrder}</span>
+                    <span className="block truncate font-medium">{d.customer ?? "—"}</span>
+                  </button>
                 </td>
                 <td className={`${TD} ${XL} w-[22%] max-w-0 truncate text-text-2`} title={d.project ?? undefined}>
                   {d.project ?? ""}

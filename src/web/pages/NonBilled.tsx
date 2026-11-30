@@ -44,11 +44,12 @@ export function NonBilled() {
   const tab = (tabParam || "ready") as NonBilledTab;
 
   // Every filtered row of the tab in one answer (304 while nothing changed); sorting, pages,
-  // selection and the export happen here.
+  // selection and the export happen here. Billing changes slowly and any card move bumps
+  // data_version, so the refresh runs every 5 minutes (like History), not every minute.
   const list = useQuery({
     queryKey: ["non-billed", tab, am, q],
     queryFn: () => api<NonBilledResponse>(withQuery("/api/non-billed", { tab, am, q })),
-    refetchInterval: 60_000,
+    refetchInterval: 5 * 60_000,
   });
 
   // Tab counts stay put while the other tab loads (same search and account manager).
@@ -133,7 +134,8 @@ export function NonBilled() {
               className="btn-ghost shrink-0"
               onClick={doExport}
               disabled={exporting || rows.length === 0}
-              aria-label="Export to Excel"
+              aria-label={exporting ? "Exporting…" : "Export to Excel"}
+              aria-busy={exporting}
               title={marked ? `Export the ${marked} selected rows` : "Export every row shown in this tab"}
             >
               <Icon name="download" className="size-4" />

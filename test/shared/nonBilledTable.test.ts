@@ -45,6 +45,14 @@ describe("sortRows", () => {
     expect(wos(sortRows(rows, { key: "customer", dir: "asc" }))).toEqual(["101", "100", "90", "8"]);
     expect(wos(sortRows(rows, { key: "date", dir: "desc" }))).toEqual(["90", "101", "100", "8"]);
   });
+  it("reads work orders like the server (CAST AS INTEGER): 12345-1 is 12345, text is 0", () => {
+    const odd = [row("12345-1"), row("abc"), row("12346"), row("xyz"), row("12344")];
+    expect(wos(sortRows(odd, { key: "workOrder", dir: "asc" })).slice(2)).toEqual(["12344", "12345-1", "12346"]);
+    // Text work orders count as 0: first ascending, last descending, never NaN in the comparator.
+    expect(new Set(wos(sortRows(odd, { key: "workOrder", dir: "asc" })).slice(0, 2))).toEqual(new Set(["abc", "xyz"]));
+    expect(wos(sortRows(odd, { key: "workOrder", dir: "desc" })).slice(0, 3)).toEqual(["12346", "12345-1", "12344"]);
+    expect(wos(sortRows([row("12345-1"), row("12344")], DEFAULT_SORT))).toEqual(["12345-1", "12344"]);
+  });
   it("does not change the input", () => {
     const copy = [...rows];
     sortRows(rows, { key: "workOrder", dir: "asc" });
