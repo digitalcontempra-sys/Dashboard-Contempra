@@ -42,6 +42,7 @@ A production dashboard for **Contempra Signs** (a sign shop in Winnipeg). It sit
   - **Docket notes:** the note button on a tile / docket header opens New Task Card as a note to self pinned to the docket (`task_cards.work_order`; server: self only, admin/manager only, docket must exist). Yellow mark with the count on the tile; the detail lists my open notes with Done (`GET /api/task-cards?workOrder=`). My Cards shows `#WO`; the opened note has `Docket #WO`. Staff have neither (no Main Dashboard).
   - **Header** (spec `2026-11-27-dashboard-header-design.md`): Winnipeg clock, three personal cards (Overdue task cards → `/my-cards?show=task`; At risk and Waiting on you → `?focus=risk|waiting`, a personal filter that replaces the scope, with a dismissible chip) and **Areas · Open board** (open cards per area → `/production?area=<roleId>`, which scrolls to and flashes that column). Data: `GET /api/dashboard/summary` (30 s, with the list); rules in `src/worker/dashboard/rules.ts`, shared by the summary and `/api/dockets?focus=`. Grid `.dash-head` in `index.css`: 5 blocks from 1680 px, areas under the cards below that, collapsible areas on phones.
   - Each tile (and the docket header, "Now with") shows who has it now, per area. It also has On Hold and History views, an account-manager filter and search. The **Account Manager filter** lists only "All Account Managers" and each person with codes once by name (A-Z; `am=u:<userId>` = all their codes). Codes in J nobody owns (CF, MN) get no option; their dockets show under All. `am=<code>` is still accepted (old links). `GET /api/account-managers` = `{ people }`. Spec `2026-11-30-account-manager-names-design.md`. The docket detail links to the editor with **Edit Docket** (pencil icon) and offers **Download PDF**; it has no Drive button (the Drive copy stays as a backup).
+- **Non Billed Jobs** (`/non-billed`, Admin/Manager; spec `2026-11-30-non-billed-table-design.md`): tabs Ready to Bill / Open – Not Billed, search, Account Manager filter, then a table (checkbox | WO | Customer | Project | AM | Date | Due Date | Status pill | Days | Quote/PO/Deposit). `GET /api/non-billed?tab=&am=&q=` returns **every** filtered row of the tab plus both tab counts (`{ items, counts }`, ETag → 304); sort (WO, Customer, Date, Due Date, Days; default Days desc = oldest first), pages (25/50/100, `localStorage` `nonBilled.pageSize`), selection (header checkbox = all filtered rows; cleared on tab/filter change) and **Export to Excel** all run in the browser (rules in `src/shared/nonBilledTable.ts`). Export: marked rows, else every filtered row of the tab; `exceljs` 4.4.0 pinned, lazy chunk (`src/web/billing/exportXlsx.ts`); `ready-to-bill-YYYY-MM-DD.xlsx` / `not-billed-…` (Winnipeg date). Phones: WO above Customer; Date/Due from `md`, Project/Quote from `xl`. Pill tokens `--pill-{ok,hold,open}-{bg,ink}` (AA test).
 - **Virtual Docket.** A replica of the paper docket form that writes the docket's row to the sheet, renders a PDF in the browser and stores it in R2 and Google Drive. Dockets can be cancelled, moved to Trash and restored.
 - **Production cards (hand to hand, like the paper docket).** The creator sends the new docket to one or more people, each with a `What to do` note. Each card belongs to one person, in one area (or `General` for people without one), with:
   - required fields (★);
@@ -134,6 +135,7 @@ src/web/
   cards/               CardTile, CardView, fields, PhotoField, resizePhoto, chime, useCardAlerts
   tasks/               NewTaskCard, TaskCards (tile, view, Sent by me)
   components/          Layout (nav, badge, sound toggle), DocketList, DocketDetail (tabs), DocketHistory, AreaChip/AreaLegend, BucketChip
+  billing/             NonBilledTable, Pagination, exportXlsx (Non Billed Jobs)
   docket/              DocketPaper (paper replica), ProductionPanel (route editor), DocketPdf, afterSave
 migrations/            0001–0018 (D1). Add new ones as 0019_*.sql; never edit an applied one
 data/catalogs/         material lists: roll-print, flatbed (Print FB), laminate (Laminate Roll)
@@ -194,7 +196,7 @@ test/                  shared/ (pure), worker/ (vitest-pool-workers + fakes), we
    5. Have a fresh reviewer check the whole branch, and fix what it finds that matters.
    6. Ask "¿Hago merge a main y publico?"
 3. **Verification before saying "done":**
-   - `npx vitest run` passes (today 623 tests).
+   - `npx vitest run` passes (today 648 tests).
    - `npm run typecheck` is clean.
    - For UI changes, check the page in the local preview, including phone width 375 px: no horizontal scroll.
 4. **Commit messages:**
