@@ -51,13 +51,14 @@ A production dashboard for **Contempra Signs** (a sign shop in Winnipeg). It sit
   - on the creator's card: `Close docket` (when `Ready to close`) or `Approved → Continue`;
   - Admin `Restore` (Production tab of a docket);
   - a full history.
-  - **Read Docket** (button in the card header): a read-only panel with the docket grouped (Customer, Dates, Work, Address & service, Order, Notes from the sheet; no Link: the dashboard shows no Drive links, column P keeps it in the sheet) and **View PDF**. It never shows prices; Staff get a fresh price-free PDF. Spec `2026-11-24-read-docket-design.md`.
+  - **Read Docket** (button in the card header): a read-only panel with the docket grouped (Customer, Dates, Work, Address & service, Order, Notes from the sheet, **Packed at**; no Link: the dashboard shows no Drive links, column P keeps it in the sheet) and **View PDF**. It never shows prices; Staff get a fresh price-free PDF. Spec `2026-11-24-read-docket-design.md`.
 - **Production Board** (managers; spec `2026-11-30-production-board-areas-design.md`): no side scroll. Header = Clock, filters (Area, Person, Search, bucket chips) and the `AreaMenu` in select mode (All areas, every area, General; folded on phones, `production.areasOpen`). **All areas** = one summary card per area (General last, gray): total, Rush/Today, Overdue, waiting / in progress, sent back, oldest, people (`src/shared/boardAreas.ts`, computed in the browser from the one board list, so filters change the counts). **One area** (`?area=<roleId>`, the source of truth for dropdown + menu; Back returns to All areas) = its cards in the My Cards grid, Rush/Today → Overdue → due date → undated. Skeleton while loading.
 - **Notifications.** A chime, a pulsing badge and the tab title. On iPhone, sound needs a tap first, so the app shows "Tap anywhere to turn on sound".
 - **Task Cards.** Yellow sticky notes from one person to another, with Done. My Cards has the filter All / Docket cards / Task cards / Sent by me / History.
   - A person can write a **note to self** ("Me" first in the To list). It is seen from the start and sets `done_seen_at` on Done, so it raises no badge, chime or done alert. It is left out of Sent by me.
   - **History** lists every finished Task Card I sent or received (labels `Sent by me`, `Sent by <name>`, `Note to self`), newest `done_at` first, 50 per page with Show more (`GET /api/task-cards?box=history&page=N`).
-- **Installer photos.** Taken with the phone camera, resized in the browser, uploaded to one Drive folder per docket. Thumbnails are kept in R2.
+- **Card photos** (Installer, Measure, Finishing / Packaging). Taken with the phone camera, resized in the browser, uploaded to one Drive folder per docket. Thumbnails are kept in R2. Adding or removing one logs `Updated Photos (n)` in History.
+  - **Packed at** (spec `2026-11-30-packaging-photos-design.md`): Finishing's Photos sit under "I left this job at… ★" (unchanged; it still blocks Continue/Done). `packed` (`src/worker/cards/packed.ts`) in `GET /api/virtual-dockets/:wo` and `GET /api/dockets/:wo` lists each Finishing card with a location or photos; Read Docket and the docket detail (Details) show it as "Packed at" with thumbnails from `GET /api/virtual-dockets/:wo/photos/:id/thumb` (any signed-in user, Finishing photos only). History shows `Updated I left this job at… (<text>)`.
 - **Area colors** with a legend, current-area chips on the Main Dashboard, and white cards even in dark mode.
 - **User codes (Initials)** = the codes people type in sheet column J (table `user_codes`, one owner per code, the first is the main one; Admin → Users → Initials). A docket created in the portal gets SALESPERSON (J) = the creator's main code (read-only; 400 `Ask an admin to set your initials first.` without one). Editing never changes SALESPERSON.
 - **Staff accounts** with three access levels:
@@ -196,7 +197,7 @@ test/                  shared/ (pure), worker/ (vitest-pool-workers + fakes), we
    5. Have a fresh reviewer check the whole branch, and fix what it finds that matters.
    6. Ask "¿Hago merge a main y publico?"
 3. **Verification before saying "done":**
-   - `npx vitest run` passes (today 649 tests).
+   - `npx vitest run` passes (today 660 tests).
    - `npm run typecheck` is clean.
    - For UI changes, check the page in the local preview, including phone width 375 px: no horizontal scroll.
 4. **Commit messages:**
