@@ -42,6 +42,14 @@ describe("continueBlocker", () => {
     expect(msg("finishing", { packaged: "ready", leftAt: "" })).toBe('Fill in "I left this job at…" to continue');
     expect(msg("finishing", { packaged: "shipped", leftAt: "Rack 3" })).toBeNull();
   });
+  it("finishing has optional Photos right under where it was left; photos never block", () => {
+    const keys = CARD_FIELDS.finishing.map((f) => f.key);
+    expect(keys.slice(keys.indexOf("leftAt"))).toEqual(["leftAt", "photos"]);
+    expect(CARD_FIELDS.finishing.find((f) => f.key === "photos")).toEqual({ key: "photos", label: "Photos", kind: "photos" });
+    expect(CARD_FIELDS.finishing.find((f) => f.key === "leftAt")).toMatchObject({ label: "I left this job at…", kind: "text", required: true });
+    expect(msg("finishing", { packaged: "ready", leftAt: "Rack 3", photos: "0" })).toBeNull();
+    expect(msg("finishing", { packaged: "ready", photos: "2" })).toBe('Fill in "I left this job at…" to continue');
+  });
   it("designer needs Proof approved only when proof is required", () => {
     expect(msg("designer", {})).toBeNull();
     expect(msg("designer", {}, { proofRequired: true })).toBe('Mark "Proof approved" to continue');

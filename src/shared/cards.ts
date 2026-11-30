@@ -148,6 +148,8 @@ export const CARD_FIELDS: Record<string, FieldSpec[]> = {
       required: true,
     },
     text("leftAt", "I left this job at…", true),
+    // Where the packed job sits, so whoever picks it up can find it.
+    { key: "photos", label: "Photos", kind: "photos" },
   ],
   installer: [
     check("siteChecked", "Site checked"),

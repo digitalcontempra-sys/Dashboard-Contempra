@@ -15,6 +15,18 @@ export type VirtualDocketDTO = {
   deletedAt: string | null;
   /** Notes (O) from the sheet mirror; null when empty or not in the mirror. Link (P, the PDF in Drive) stays in the sheet only. */
   sheet: { notes: string | null };
+  /** Where Finishing / Packaging left the job (newest first): for whoever picks it up. Never prices. */
+  packed: PackedDTO[];
+};
+
+/** One Finishing card's "I left this job at…" and its photos. */
+export type PackedDTO = {
+  cardId: number;
+  leftAt: string | null;
+  /** Who finished it (else who started it). */
+  by: string | null;
+  at: string;
+  photos: { id: number; name: string; link: string; thumbUrl: string }[];
 };
 
 export type TrashItem = { workOrder: string; forName: string; deletedAt: string; deletedBy: string | null; daysLeft: number };
@@ -70,6 +82,8 @@ export type DocketDetail = DocketSummary & {
   notes: string | null;
   link: string | null;
   syncedAt: string;
+  /** Where Finishing / Packaging left the job (GET /api/dockets/:wo only). */
+  packed?: PackedDTO[];
 };
 
 export type NonBilledItem = DocketSummary & { ageDays: number | null; quotePo: string | null };

@@ -1,0 +1,51 @@
+import type { PackedDTO } from "../../shared/types";
+
+type Row = {
+  id: number;
+  fields_json: string;
+  done_at: string | null;
+  updated_at: string;
+  done_name: string | null;
+  claimed_name: string | null;
+};
+type PhotoRow = { id: number; card_id: number; name: string; link: string };
+
+/** The docket's photo thumbnail, served to anyone who can read the docket. */
+export const packedThumbUrl = (wo: string, photoId: number) => `/api/virtual-dockets/${encodeURIComponent(wo)}/photos/${photoId}/thumb`;
+
+/**
+ * Where Finishing / Packaging left the job: each Finishing card of the docket that has
+ * "I left this job at…" or photos, newest first. No prices here, so Staff see it too.
+ */
+export async function packedAt(db: D1Database, wo: string): Promise<PackedDTO[]> {
+  const { results: cards } = await db
+    .prepare(
+      `SELECT c.id, c.fields_json, c.done_at, c.updated_at, d.full_name AS done_name, cl.full_name AS claimed_name
+       FROM cards c
+       LEFT JOIN users d ON d.id = c.done_by
+       LEFT JOIN users cl ON cl.id = c.claimed_by
+       WHERE c.work_order = ? AND c.role_id = 'finishing'`,
+    )
+    .bind(wo)
+    .all<Row>();
+  if (cards.length === 0) return [];
+  const { results: photos } = await db
+    .prepare("SELECT id, card_id, name, link FROM card_photos WHERE work_order = ? ORDER BY id")
+    .bind(wo)
+    .all<PhotoRow>();
+  const out: PackedDTO[] = [];
+  for (const c of cards) {
+    const f = JSON.parse(c.fields_json) as Record<string, unknown>;
+    const leftAt = typeof f.leftAt === "string" && f.leftAt.trim() !== "" ? f.leftAt.trim() : null;
+    const mine = photos.filter((p) => p.card_id === c.id);
+    if (!leftAt && mine.length === 0) continue;
+    out.push({
+      cardId: c.id,
+      leftAt,
+      by: c.done_name ?? c.claimed_name,
+      at: c.done_at ?? c.updated_at,
+      photos: mine.map((p) => ({ id: p.id, name: p.name, link: p.link, thumbUrl: packedThumbUrl(wo, p.id) })),
+    });
+  }
+  return out.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : b.cardId - a.cardId));
+}

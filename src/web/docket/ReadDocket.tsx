@@ -5,6 +5,7 @@ import type { VirtualDocketDTO } from "../../shared/types";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { Icon } from "../components/Icon";
+import { packedRows } from "./PackedAt";
 import { renderDocketPdf } from "./renderPdf";
 
 const DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
@@ -19,7 +20,7 @@ const title = (s: string) => s.charAt(0) + s.slice(1).toLowerCase();
 type Row = [label: string, value: ReactNode];
 
 /** The docket's rows, grouped; empty values are left out. Never any price (costs, totals, taxes, deposit). */
-function sections(stored: Partial<DocketForm>, sheet: VirtualDocketDTO["sheet"]): [string, Row[]][] {
+function sections(stored: Partial<DocketForm>, sheet: VirtualDocketDTO["sheet"], packed: VirtualDocketDTO["packed"] | undefined): [string, Row[]][] {
   // A form saved by an older version may lack fields; fill them with blanks.
   const f: DocketForm = { ...emptyForm("", ""), ...stored };
   const keep = (rows: [string, ReactNode | null | undefined | false][]) =>
@@ -77,6 +78,8 @@ function sections(stored: Partial<DocketForm>, sheet: VirtualDocketDTO["sheet"])
         ["Notes", sheet.notes?.trim() && <span className="whitespace-pre-wrap">{sheet.notes.trim()}</span>],
       ]),
     ],
+    // Where Finishing / Packaging left the job, for whoever picks it up.
+    ["Packed at", packedRows(packed)],
   ];
 }
 
@@ -187,14 +190,14 @@ export function ReadDocket({ workOrder, onClose }: { workOrder: string; onClose:
             </p>
           )}
           {docket.data &&
-            sections(docket.data.form, docket.data.sheet ?? { notes: null })
+            sections(docket.data.form, docket.data.sheet ?? { notes: null }, docket.data.packed)
               .filter(([, rows]) => rows.length > 0)
               .map(([heading, rows]) => (
                 <section key={heading} className="mt-3 first:mt-0">
                   <h3 className="mb-1 text-[11px] font-semibold tracking-wide text-text-3 uppercase">{heading}</h3>
                   <dl className="divide-y divide-border rounded-xl border border-border bg-surface">
-                    {rows.map(([label, value]) => (
-                      <div key={label} className="grid grid-cols-[7.5rem_minmax(0,1fr)] gap-3 px-3.5 py-2 text-[15px]">
+                    {rows.map(([label, value], i) => (
+                      <div key={`${i}-${label}`} className="grid grid-cols-[7.5rem_minmax(0,1fr)] gap-3 px-3.5 py-2 text-[15px]">
                         <dt className="text-[13px] text-text-3">{label}</dt>
                         <dd className="min-w-0 break-words">{value}</dd>
                       </div>

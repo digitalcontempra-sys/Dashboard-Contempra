@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { DocketDetail as Detail } from "../../shared/types";
 import { api } from "../api";
 import { useAuth } from "../auth";
+import { packedRows } from "../docket/PackedAt";
 import { DocketHistory, DocketProduction } from "./DocketHistory";
 import { dueLabel, longDate } from "../format";
 import { HolderList } from "./AreaChip";
@@ -166,6 +167,14 @@ export function DocketDetail({ workOrder, onClose }: { workOrder: string; onClos
                 <Field label="Quote / PO / Deposit" value={d.quotePo} />
                 <Field label="Link" value={d.link} />
               </Section>
+
+              {(d.packed ?? []).length > 0 && (
+                <Section title="Packed at">
+                  {packedRows(d.packed).map(([label, value], i) => (
+                    <Field key={`${i}-${label}`} label={label} value={value} />
+                  ))}
+                </Section>
+              )}
 
               <Section title="Billing">
                 <Field label="Invoiced" value={d.inv ? "Yes" : "No"} />

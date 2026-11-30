@@ -6,6 +6,7 @@ import type { AppEnv } from "../app";
 import { requireAuth, requireLevel } from "../auth/sessions";
 import { userCodes } from "../users/codes";
 import { accountManagerOptions, getDocket, listDockets, listNonBilled, listReview, resolveAm } from "../db/dockets";
+import { packedAt } from "../cards/packed";
 import { cachedJson, timeSlot } from "../http/etag";
 import { todayInBusinessTz } from "../../shared/rules";
 
@@ -51,7 +52,7 @@ docketRoutes.get("/dockets", async (c) => {
 
 docketRoutes.get("/dockets/:wo", async (c) => {
   const d = await getDocket(c.env.DB, c.req.param("wo"), new Date(), c.get("user").id);
-  return d ? c.json(d) : c.json({ error: "Work order not found" }, 404);
+  return d ? c.json({ ...d, packed: await packedAt(c.env.DB, d.workOrder) }) : c.json({ error: "Work order not found" }, 404);
 });
 
 // My List: follow or unfollow a docket. Personal; nothing else changes on the docket.

@@ -4,7 +4,7 @@ import type { AppEnv } from "../app";
 import { requireAuth, requireLevel } from "../auth/sessions";
 import { assertTaken, canAct } from "../cards/actions";
 import { ServiceError } from "../dockets/errors";
-import type { CardRow } from "../cards/service";
+import { eventStmt, type CardRow } from "../cards/service";
 import { flushCardSheet, queueCardSheet } from "../cards/sheetSync";
 import { getGateways } from "../google/gateways";
 
@@ -57,13 +57,18 @@ async function list(db: D1Database, cardId: number): Promise<{ photos: PhotoDTO[
   };
 }
 
-/** Keeps the card's Photos field at the current count, so the sheet's Production tab shows it. */
-async function syncCount(db: D1Database, card: CardRow): Promise<void> {
+/**
+ * Keeps the card's Photos field at the current count, so the sheet's Production tab shows it,
+ * and logs the change in the docket's History ("Updated Photos (2)").
+ */
+async function syncCount(db: D1Database, card: CardRow, userId: number): Promise<void> {
   const n = await db.prepare("SELECT count(*) AS n FROM card_photos WHERE card_id = ?").bind(card.id).first<{ n: number }>();
-  await db
-    .prepare("UPDATE cards SET fields_json = json_set(fields_json, '$.photos', ?), updated_at = ? WHERE id = ?")
-    .bind(String(n?.n ?? 0), new Date().toISOString(), card.id)
-    .run();
+  const count = n?.n ?? 0;
+  const now = new Date().toISOString();
+  await db.batch([
+    db.prepare("UPDATE cards SET fields_json = json_set(fields_json, '$.photos', ?), updated_at = ? WHERE id = ?").bind(String(count), now, card.id),
+    eventStmt(db, card, card.work_order, "field", userId, now, { keys: ["photos"], photos: count }),
+  ]);
   await queueCardSheet(db, card.work_order);
 }
 
@@ -132,7 +137,7 @@ cardPhotoRoutes.post("/cards/:id/photos", async (c) => {
   if (thumb instanceof File && thumb.type.startsWith("image/") && thumb.size <= MAX_THUMB_BYTES) {
     await c.env.DOCKETS_BUCKET.put(thumbKey(row!.id), await thumb.arrayBuffer(), { httpMetadata: { contentType: "image/jpeg" } });
   }
-  await syncCount(c.env.DB, card);
+  await syncCount(c.env.DB, card, c.get("user").id);
   // The sheet's Photos link (column AC) updates right away, not on the next 5-minute cron.
   c.executionCtx.waitUntil(flushCardSheet(c.env, card.work_order));
   return c.json(await list(c.env.DB, card.id));
@@ -158,10 +163,28 @@ cardPhotoRoutes.delete("/cards/:id/photos/:photoId", async (c) => {
   await getGateways(c.env).drive.trash(photo.drive_file_id).catch(() => undefined);
   await c.env.DB.prepare("DELETE FROM card_photos WHERE id = ?").bind(photoId).run();
   await c.env.DOCKETS_BUCKET.delete(thumbKey(photoId));
-  await syncCount(c.env.DB, card);
+  await syncCount(c.env.DB, card, c.get("user").id);
   // The sheet's Photos link (column AC) updates right away, not on the next 5-minute cron.
   c.executionCtx.waitUntil(flushCardSheet(c.env, card.work_order));
   return c.json(await list(c.env.DB, card.id));
+});
+
+/**
+ * Thumbnail of a Finishing / Packaging photo for Read Docket and the docket detail ("Packed at"):
+ * anyone signed in, like reading the docket. Registered before /virtual-dockets/:wo.
+ */
+cardPhotoRoutes.get("/virtual-dockets/:wo/photos/:photoId/thumb", requireAuth, async (c) => {
+  const photoId = Number(c.req.param("photoId"));
+  const owned = Number.isInteger(photoId)
+    ? await c.env.DB.prepare(
+        "SELECT 1 FROM card_photos p JOIN cards k ON k.id = p.card_id WHERE p.id = ? AND p.work_order = ? AND k.role_id = 'finishing'",
+      )
+        .bind(photoId, c.req.param("wo"))
+        .first()
+    : null;
+  const obj = owned ? await c.env.DOCKETS_BUCKET.get(thumbKey(photoId)) : null;
+  if (!obj) return c.json({ error: "Photo not found" }, 404);
+  return new Response(obj.body, { headers: { "content-type": "image/jpeg", "cache-control": "private, max-age=86400" } });
 });
 
 /** Docket detail (managers): how many photos and where they are. Registered before /virtual-dockets/:wo. */

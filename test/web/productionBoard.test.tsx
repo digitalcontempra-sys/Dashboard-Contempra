@@ -263,10 +263,10 @@ const history: CardEventDTO[] = [
   { at: "2026-11-09T21:00:00Z", area: "Laminate", user: "Erin", action: "sent_back", detail: "Sent back to Design · Cut file missing" },
 ];
 
-function showDetail(user: object) {
+function showDetail(user: object, d: object = detail) {
   const api = mockApi({
     "GET /api/auth/me": () => user,
-    "GET /api/dockets/91488": () => detail,
+    "GET /api/dockets/91488": () => d,
     "GET /api/virtual-dockets/91488/history": () => history,
     "GET /api/virtual-dockets/91488/photos": () => ({ count: 2, folderLink: "https://drive.google.com/drive/folders/p" }),
     "POST /api/cards/7/restore": () => makeCard(),
@@ -287,6 +287,34 @@ function showDetail(user: object) {
 }
 
 describe("Docket detail tabs", () => {
+  it("Details shows where Finishing left the job, with photo thumbnails linking to Drive", async () => {
+    showDetail(managerUser, {
+      ...detail,
+      packed: [
+        {
+          cardId: 9,
+          leftAt: "Rack 3",
+          by: "Pat Lee",
+          at: "2026-11-30T21:15:00Z",
+          photos: [{ id: 4, name: "91488 Finishing.jpg", link: "https://drive.google.com/file/d/f4/view", thumbUrl: "/api/virtual-dockets/91488/photos/4/thumb" }],
+        },
+      ],
+    });
+    const section = (await screen.findByRole("heading", { name: "Packed at" })).closest("section")!;
+    const s = within(section);
+    expect(s.getByText("Rack 3")).toBeInTheDocument();
+    expect(s.getByText("Pat Lee · Nov 30, 3:15 PM")).toBeInTheDocument();
+    const link = s.getByRole("link", { name: "Packed photo 1" });
+    expect(link).toHaveAttribute("href", "https://drive.google.com/file/d/f4/view");
+    expect(link.querySelector("img")).toHaveAttribute("src", "/api/virtual-dockets/91488/photos/4/thumb");
+  });
+
+  it("Details has no Packed at section without Finishing data", async () => {
+    showDetail(managerUser, { ...detail, packed: [] });
+    await screen.findByText("Encore Lounge");
+    expect(screen.queryByRole("heading", { name: "Packed at" })).toBeNull();
+  });
+
   it("managers see the History timeline", async () => {
     showDetail(managerUser);
     await userEvent.click(await screen.findByRole("tab", { name: "History" }));

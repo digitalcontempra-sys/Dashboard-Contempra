@@ -180,7 +180,12 @@ function describe(action: string, roleId: string, d: Record<string, unknown>, na
       return `Removed ${String(d.removedArea ?? "")} from the route`;
     case "field": {
       const keys = Array.isArray(d.keys) ? (d.keys as string[]) : [];
-      const labels = keys.map((k) => CARD_FIELDS[roleId]?.find((f) => f.key === k)?.label ?? k);
+      const labels = keys.map((k) => {
+        const label = CARD_FIELDS[roleId]?.find((f) => f.key === k)?.label ?? k;
+        if (k === "photos" && typeof d.photos === "number") return `${label} (${d.photos})`;
+        if (k === "leftAt" && typeof d.leftAt === "string" && d.leftAt.trim()) return `${label} (${d.leftAt.trim()})`;
+        return label;
+      });
       return `Updated ${labels.join(", ")}`;
     }
     default:

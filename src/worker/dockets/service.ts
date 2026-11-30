@@ -1,5 +1,6 @@
 import { hasCards, parseHandoff, startHandoff } from "../cards/handoff";
 import { reconcileCards } from "../cards/service";
+import { packedAt } from "../cards/packed";
 import { queueCardSheet } from "../cards/sheetSync";
 import {
   cancelStamp,
@@ -158,6 +159,7 @@ async function toDto(db: D1Database, row: VirtualRow, jobs: ProductionJob[], act
     },
     deletedAt: row.deleted_at,
     sheet: await sheetExtras(db, row.work_order),
+    packed: await packedAt(db, row.work_order),
   };
 }
 
@@ -256,6 +258,7 @@ export async function getVirtualDocket(env: Env, actor: SessionUser, wo: string)
     pdf: { stored: false, driveLink: null, driveStatus: "none" },
     deletedAt: null,
     sheet: { notes: detail.notes },
+    packed: await packedAt(db, wo),
   };
 }
 

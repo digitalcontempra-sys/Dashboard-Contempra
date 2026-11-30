@@ -18,7 +18,7 @@ afterEach(() => {
 const photo = (id: number) => ({ id, name: `91488 Install 2026-11-12 10-0${id}.jpg`, link: `https://drive.google.com/file/d/f${id}/view`, thumbUrl: `/api/cards/7/photos/${id}/thumb` });
 const installer = () => makeCard({ roleId: "installer", nextRoleId: null, step: 0, earlier: [] });
 
-function show(extra: Record<string, (u: URL, init?: RequestInit) => unknown>) {
+function show(extra: Record<string, (u: URL, init?: RequestInit) => unknown>, card = installer()) {
   const api = mockApi({
     "GET /api/auth/me": () => staffUser,
     "POST /api/cards/7/seen": () => ({ ok: true }),
@@ -27,7 +27,7 @@ function show(extra: Record<string, (u: URL, init?: RequestInit) => unknown>) {
   render(
     <MemoryRouter>
       <Providers>
-        <CardView card={installer()} onClose={() => undefined} />
+        <CardView card={card} onClose={() => undefined} />
       </Providers>
     </MemoryRouter>,
   );
@@ -86,5 +86,20 @@ describe("installer photos", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Remove photo 1" }));
     await waitFor(() => expect(calls.some((c) => c.method === "DELETE")).toBe(true));
     await waitFor(() => expect(screen.queryByRole("link", { name: /Photo 1/ })).toBeNull());
+  });
+});
+
+describe("Finishing / Packaging photos", () => {
+  it("the Finishing card can take photos, right under \"I left this job at…\"", async () => {
+    show(
+      { "GET /api/cards/7/photos": () => ({ photos: [], folderLink: null }) },
+      makeCard({ roleId: "finishing", nextRoleId: null, step: 0, earlier: [] }),
+    );
+    const take = await screen.findByLabelText("Take photo");
+    const leftAt = screen.getByLabelText(/I left this job at…/);
+    expect(leftAt.compareDocumentPosition(take) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Nothing else sits between them.
+    const fields = [...document.querySelectorAll("input, textarea, select")];
+    expect(fields.indexOf(take)).toBe(fields.indexOf(leftAt) + 1);
   });
 });

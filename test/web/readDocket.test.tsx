@@ -107,6 +107,44 @@ describe("Read Docket", () => {
     expect(panel.textContent).not.toMatch(/\$|100|Deposit/);
   });
 
+  it("shows where Finishing left the job, with thumbnails, still without prices", async () => {
+    show(
+      staffUser,
+      dto({
+        packed: [
+          {
+            cardId: 9,
+            leftAt: "Rack 3",
+            by: "Pat Lee",
+            at: "2026-11-30T21:15:00Z",
+            photos: [
+              { id: 4, name: "a.jpg", link: "https://drive.google.com/file/d/f4/view", thumbUrl: "/api/virtual-dockets/91488/photos/4/thumb" },
+              { id: 5, name: "b.jpg", link: "https://drive.google.com/file/d/f5/view", thumbUrl: "/api/virtual-dockets/91488/photos/5/thumb" },
+            ],
+          },
+        ],
+      }),
+    );
+    const panel = await openPanel();
+    const p = within(panel);
+    const group = (await p.findByRole("heading", { name: "Packed at" })).closest("section")!;
+    const g = within(group);
+    expect(g.getByText("Location")).toBeInTheDocument();
+    expect(g.getByText("Rack 3")).toBeInTheDocument();
+    expect(g.getByText("Pat Lee · Nov 30, 3:15 PM")).toBeInTheDocument();
+    const links = g.getAllByRole("link");
+    expect(links.map((l) => l.getAttribute("href"))).toEqual(["https://drive.google.com/file/d/f4/view", "https://drive.google.com/file/d/f5/view"]);
+    expect(g.getByRole("link", { name: "Packed photo 2" }).querySelector("img")).toHaveAttribute("src", "/api/virtual-dockets/91488/photos/5/thumb");
+    expect(panel.textContent).not.toMatch(/\$|Total|GST|PST|Deposit/);
+  });
+
+  it("no Packed at group without Finishing data", async () => {
+    show(staffUser, dto({ packed: [] }));
+    const panel = await openPanel();
+    await within(panel).findByText("Encore Lounge");
+    expect(within(panel).queryByRole("heading", { name: "Packed at" })).toBeNull();
+  });
+
   it("an incomplete stored form still opens", async () => {
     show(staffUser, dto({ form: { forName: "Tartan Towing", proofRequired: true } }));
     const panel = await openPanel();

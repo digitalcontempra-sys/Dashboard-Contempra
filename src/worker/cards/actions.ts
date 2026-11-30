@@ -109,7 +109,9 @@ export async function saveCardFields(env: Env, user: SessionUser, id: number, fi
   const changed = Object.keys(merged).filter((k) => merged[k] !== before[k]);
   const now = new Date().toISOString();
   await guardedUpdate(db, card, "fields_json = ?, updated_at = ?", JSON.stringify(merged), now);
-  if (changed.length) await eventStmt(db, card, card.work_order, "field", user.id, now, { keys: changed }).run();
+  // History shows where a packed job was left, so whoever picks it up can read it there too.
+  const detail = changed.includes("leftAt") ? { keys: changed, leftAt: merged.leftAt ?? null } : { keys: changed };
+  if (changed.length) await eventStmt(db, card, card.work_order, "field", user.id, now, detail).run();
   const holdChanged = card.role_id === "designer" && changed.includes("onHold");
   await queueCardSheet(db, card.work_order, holdChanged ? { hold: merged.onHold === true ? 1 : 0 } : {});
   return cardDTO(db, user.id, id);
