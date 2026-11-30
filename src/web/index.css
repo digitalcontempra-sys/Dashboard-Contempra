@@ -227,6 +227,26 @@
   }
 }
 
+/* ---------- Status pills (Non Billed Jobs table; AA checked by a test) ---------- */
+:root {
+  --pill-ok-bg: rgb(220 245 228);
+  --pill-ok-ink: rgb(21 101 52);
+  --pill-hold-bg: rgb(254 240 199);
+  --pill-hold-ink: rgb(146 64 14);
+  --pill-open-bg: rgb(232 235 241);
+  --pill-open-ink: rgb(61 70 86);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --pill-ok-bg: rgb(22 61 38);
+    --pill-ok-ink: rgb(134 239 172);
+    --pill-hold-bg: rgb(74 52 16);
+    --pill-hold-ink: rgb(253 206 135);
+    --pill-open-bg: rgb(44 49 60);
+    --pill-open-ink: rgb(203 209 219);
+  }
+}
+
 /* ---------- Layer 3: component tokens ---------- */
 :root {
   --radius-tile: 22px;
