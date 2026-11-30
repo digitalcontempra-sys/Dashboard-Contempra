@@ -17,7 +17,9 @@ type HeaderRow = {
   form_json: string | null;
 };
 
-const marks = (n: number) => Array.from({ length: n }, () => "?").join(",");
+// D1 accepts at most 100 bound parameters per statement: lists go in as one JSON array (json_each),
+// joined to the table so each lookup still uses its index.
+const list = (xs: unknown[]) => JSON.stringify(xs);
 
 /** Builds DTOs for cards, with the docket header from the mirror and the virtual docket. */
 export async function toCardDTOs(db: D1Database, userId: number, rows: CardRow[], now = new Date()): Promise<CardDTO[]> {
@@ -26,20 +28,28 @@ export async function toCardDTOs(db: D1Database, userId: number, rows: CardRow[]
   const { results: headers } = await db
     .prepare(
       `SELECT v.work_order, d.customer, d.account_manager, d.project, d.address, d.due_iso, d.due_raw, d.due_rush, v.form_json
-       FROM virtual_dockets v LEFT JOIN dockets d ON d.work_order = v.work_order WHERE v.work_order IN (${marks(wos.length)})`,
+       FROM json_each(?1) j CROSS JOIN virtual_dockets v ON v.work_order = j.value LEFT JOIN dockets d ON d.work_order = v.work_order`,
     )
-    .bind(...wos)
+    .bind(list(wos))
     .all<HeaderRow>();
   const { results: siblings } = await db
-    .prepare(`SELECT work_order, job_sort, step, role_id FROM cards WHERE work_order IN (${marks(wos.length)}) ORDER BY step`)
-    .bind(...wos)
+    .prepare(
+      // Covered by idx_cards_wo_job (migration 0017); sorted here, not in a temp b-tree D1 would count.
+      `SELECT c.work_order, c.job_sort, c.step, c.role_id FROM json_each(?1) j CROSS JOIN cards c ON c.work_order = j.value`,
+    )
+    .bind(list(wos))
     .all<{ work_order: string; job_sort: number; step: number; role_id: string }>();
+  const jobs = new Map<string, typeof siblings>();
+  for (const sib of [...siblings].sort((a, b) => a.step - b.step)) {
+    const key = `${sib.work_order}|${sib.job_sort}`;
+    jobs.set(key, [...(jobs.get(key) ?? []), sib]);
+  }
   const userIds = [...new Set(rows.flatMap((r) => [r.claimed_by, r.returned_by, r.from_user_id]).filter((x): x is number => x !== null))];
   const names = new Map<number, string>();
   if (userIds.length) {
     const { results } = await db
-      .prepare(`SELECT id, full_name FROM users WHERE id IN (${marks(userIds.length)})`)
-      .bind(...userIds)
+      .prepare("SELECT u.id, u.full_name FROM json_each(?1) j CROSS JOIN users u ON u.id = j.value")
+      .bind(list(userIds))
       .all<{ id: number; full_name: string }>();
     for (const u of results) names.set(u.id, u.full_name);
   }
@@ -47,22 +57,22 @@ export async function toCardDTOs(db: D1Database, userId: number, rows: CardRow[]
   const teams = new Map<number, string>();
   if (teamIds.length) {
     const { results } = await db
-      .prepare(`SELECT id, name FROM teams WHERE id IN (${marks(teamIds.length)})`)
-      .bind(...teamIds)
+      .prepare("SELECT t.id, t.name FROM json_each(?1) j CROSS JOIN teams t ON t.id = j.value")
+      .bind(list(teamIds))
       .all<{ id: number; name: string }>();
     for (const t of results) teams.set(t.id, t.name);
   }
   const seen = new Map<number, string>();
   const { results: seenRows } = await db
-    .prepare(`SELECT card_id, seen_at FROM card_seen WHERE user_id = ? AND card_id IN (${marks(rows.length)})`)
-    .bind(userId, ...rows.map((r) => r.id))
+    .prepare("SELECT s.card_id, s.seen_at FROM json_each(?2) j CROSS JOIN card_seen s ON s.user_id = ?1 AND s.card_id = j.value")
+    .bind(userId, list(rows.map((r) => r.id)))
     .all<{ card_id: number; seen_at: string }>();
   for (const s of seenRows) seen.set(s.card_id, s.seen_at);
   const today = todayInBusinessTz(now);
 
   return rows.map((r) => {
     const h = headers.find((x) => x.work_order === r.work_order);
-    const job = siblings.filter((s) => s.work_order === r.work_order && s.job_sort === r.job_sort);
+    const job = jobs.get(`${r.work_order}|${r.job_sort}`) ?? [];
     const assignees = JSON.parse(r.assignee_ids) as number[];
     const form = h?.form_json ? (JSON.parse(h.form_json) as { proofRequired?: boolean }) : {};
     const seenAt = seen.get(r.id);

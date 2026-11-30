@@ -1,12 +1,12 @@
 import { cachedJson } from "../http/etag";
 import { Hono, type Context } from "hono";
-import { TIME_BUCKETS, type TimeBucket } from "../../shared/rules";
+import { TIME_BUCKETS, todayInBusinessTz, type TimeBucket } from "../../shared/rules";
 import type { CardDTO } from "../../shared/types";
 import type { AppEnv } from "../app";
 import { requireAuth, requireLevel } from "../auth/sessions";
 import { claimCard, saveCardFields } from "../cards/actions";
 import { closeDocket, continueTo, finishCard, restoreCard, sendBackCard } from "../cards/handoff";
-import { board, docketHistory, getCard, listMyCards, markSeen, myCardsSummary, setSound } from "../cards/read";
+import { board, boardStamp, docketHistory, getCard, listMyCards, markSeen, myCardsSummary, setSound } from "../cards/read";
 import { flushCardSheet, retryCardSheet, setupProductionColumns } from "../cards/sheetSync";
 import { ServiceError } from "../dockets/errors";
 
@@ -49,8 +49,10 @@ cardRoutes.put("/me/sound", requireAuth, async (c) => {
 cardRoutes.get("/production-board", requireAuth, managers, async (c) => {
   const q = c.req.query();
   const userId = Number(q.user);
-  return c.json(
-    await board(c.env, c.get("user"), {
+  // Managers poll the whole board every 20 s: 304 while nothing on it changed. Buckets follow the date.
+  const extra = [todayInBusinessTz(new Date()), await boardStamp(c.env.DB)];
+  return cachedJson(c, extra, () =>
+    board(c.env, c.get("user"), {
       area: q.area || undefined,
       userId: Number.isInteger(userId) && userId > 0 ? userId : undefined,
       bucket: BUCKETS.includes(q.bucket as TimeBucket) ? (q.bucket as TimeBucket) : undefined,

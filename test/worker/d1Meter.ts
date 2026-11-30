@@ -3,12 +3,18 @@ import { env } from "cloudflare:workers";
 /** Wraps a D1Database and sums `meta.rows_read` of every statement it runs (D1 free plan budget). */
 export function meter(db: D1Database, log = false) {
   let rows = 0;
+  // D1 accepts at most 100 bound parameters per statement (production; local SQLite allows more).
+  let maxParams = 0;
   const sqls: string[] = [];
   const real = new WeakMap<object, D1PreparedStatement>();
   const wrap = (s: D1PreparedStatement): D1PreparedStatement => {
     const p = new Proxy(s, {
       get(t, k) {
-        if (k === "bind") return (...a: unknown[]) => wrap(t.bind(...a));
+        if (k === "bind")
+          return (...a: unknown[]) => {
+            maxParams = Math.max(maxParams, a.length);
+            return wrap(t.bind(...a));
+          };
         if (k === "all" || k === "run")
           return async () => {
             const r = await t.all();
@@ -47,6 +53,7 @@ export function meter(db: D1Database, log = false) {
     db: proxy,
     sqls,
     read: () => rows,
+    maxParams: () => maxParams,
     reset: () => {
       rows = 0;
       sqls.length = 0;

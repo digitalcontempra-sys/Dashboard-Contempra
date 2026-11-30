@@ -23,7 +23,7 @@ const insertDocket = (wo: string) =>
     .bind(wo)
     .run();
 
-const POLLED = ["/api/dockets?view=active", "/api/dashboard/summary", "/api/my-cards/summary"];
+const POLLED = ["/api/dockets?view=active", "/api/dashboard/summary", "/api/my-cards/summary", "/api/production-board"];
 
 describe("polled endpoints answer 304 when nothing changed", () => {
   for (const path of POLLED) {
@@ -58,6 +58,33 @@ describe("polled endpoints answer 304 when nothing changed", () => {
     const res = await api("/api/dockets?view=active&bucket=coming", { cookie: s.manager });
     expect(res.status).toBe(400);
     expect(res.headers.get("etag")).toBeNull();
+  });
+});
+
+describe("Production Board ETag", () => {
+  it("a card field save (no data_version bump) still changes the board, so its version is never stale", async () => {
+    await env.DB.prepare(
+      `INSERT INTO virtual_dockets (work_order, state, form_json, created_by, created_at, updated_by, updated_at) VALUES ('780', 'saved', '{}', ${s.ids.mgr}, 't', ${s.ids.mgr}, 't')`,
+    ).run();
+    await env.DB.prepare(
+      "INSERT INTO cards (work_order, job_sort, job_name, step, role_id, assignee_ids, status, fields_json, version, updated_at) VALUES ('780', 0, 'J', 1, 'finishing', '[]', 'active', '{}', 1, '2026-11-30T10:00:00Z')",
+    ).run();
+    const first = await api("/api/production-board", { cookie: s.manager });
+    const tag = first.headers.get("etag")!;
+    expect((await api("/api/production-board", { cookie: s.manager, headers: { "if-none-match": tag } })).status).toBe(304);
+    await env.DB.prepare(
+      "UPDATE cards SET fields_json = '{\"notes\":\"x\"}', version = version + 1, updated_at = '2026-11-30T10:00:05Z' WHERE work_order = '780'",
+    ).run();
+    const after = await api("/api/production-board", { cookie: s.manager, headers: { "if-none-match": tag } });
+    expect(after.status).toBe(200);
+    const body = (await after.json()) as { columns: { cards: { workOrder: string; version: number }[] }[] };
+    expect(body.columns.flatMap((c) => c.cards).find((c) => c.workOrder === "780")?.version).toBe(2);
+  });
+
+  it("setting up the production columns changes the board (its banner)", async () => {
+    const tag = (await api("/api/production-board", { cookie: s.manager })).headers.get("etag")!;
+    await env.DB.prepare("INSERT OR REPLACE INTO app_settings (key, value) VALUES ('production_columns', 'v0')").run();
+    expect((await api("/api/production-board", { cookie: s.manager, headers: { "if-none-match": tag } })).status).toBe(200);
   });
 });
 

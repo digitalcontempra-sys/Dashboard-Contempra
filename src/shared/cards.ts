@@ -58,6 +58,8 @@ export const AREA_TOKEN: Record<string, string> = {
   installer: "area-install",
   measure: "area-measure",
   subcontract: "area-subcontract",
+  // Not an area: people without one and the creators' cards (gray on the Production Board).
+  general: "area-general",
 };
 
 /** Area name of each role, used in "Continue → <area>" and the sheet's Stage column. */

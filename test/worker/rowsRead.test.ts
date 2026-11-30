@@ -6,6 +6,7 @@
  */
 import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { board, boardStamp } from "../../src/worker/cards/read";
 import { dashboardSummary } from "../../src/worker/dashboard/summary";
 import { listAccountManagers, listDockets, listNonBilled, type DocketQuery } from "../../src/worker/db/dockets";
 import { meter, queryPlan } from "./d1Meter";
@@ -116,6 +117,53 @@ describe("D1 rows read on the hot paths", () => {
     await dashboardSummary(m.db, userId, NOW);
     expect(m.read()).toBeLessThan(400);
     await expectNoDocketScan(m.sqls);
+  });
+
+  describe("the Production Board (managers poll every 20 s)", () => {
+    // Saved dockets for the newest 3,000 work orders: each active docket has one active card and two
+    // done ones, each closed docket three done cards (about 9k cards, 533 active).
+    const ROLES = ["designer", "printer_roll", "printer_fb", "laminate_roll", "contour_cut", "installer", "general"];
+    beforeAll(async () => {
+      await env.DB.prepare(
+        `INSERT INTO virtual_dockets (work_order, state, form_json, created_at, updated_at)
+         SELECT work_order, 'saved', '{}', 't', 't' FROM dockets WHERE CAST(work_order AS INTEGER) > 97000`,
+      ).run();
+      await env.DB.prepare(
+        `WITH RECURSIVE s(k) AS (SELECT 0 UNION ALL SELECT k + 1 FROM s WHERE k < 2)
+         INSERT INTO cards (work_order, job_sort, job_name, step, role_id, status, activated_at, updated_at, handoff)
+         SELECT v.work_order, 0, 'Whole docket', s.k, (SELECT value FROM json_each(?1) WHERE key = (CAST(v.work_order AS INTEGER) + s.k) % 7),
+           CASE WHEN s.k = 2 AND d.status = 'active' THEN 'active' ELSE 'done' END, '2026-11-2' || (s.k + 1) || 'T12:00:00Z', 't', 1
+         FROM virtual_dockets v JOIN dockets d ON d.work_order = v.work_order CROSS JOIN s`,
+      )
+        .bind(JSON.stringify(ROLES))
+        .run();
+    });
+    afterAll(async () => {
+      await env.DB.batch([env.DB.prepare("DELETE FROM cards"), env.DB.prepare("DELETE FROM virtual_dockets")]);
+    });
+
+    it("the whole board reads the active cards through the index, in statements D1 accepts", async () => {
+      const m = meter(env.DB);
+      const viewer = { id: userId, username: "mb", fullName: "MB", accessLevel: "manager", roles: [] } as const;
+      const b = await board({ ...env, DB: m.db } as never, { ...viewer, roles: [] }, {});
+      expect(b.columns.reduce((n, c) => n + c.cards.length, 0)).toBe(533);
+      expect(m.maxParams()).toBeLessThanOrEqual(100);
+      // Per active card (about 13): its index entry, row, sort and live check (4), its docket header (3),
+      // its job's cards through the covering index (5), whether I saw it (1). Only when something
+      // changed: otherwise the poll is a 304 (see etag.test.ts).
+      expect(m.read()).toBeLessThan(7_200);
+      for (const q of m.sqls) {
+        const plan = await queryPlan(q);
+        expect(plan, q).not.toMatch(/^SCAN (cards|c|dockets|d|virtual_dockets|v)$/m);
+      }
+    });
+
+    it("the board's ETag stamp reads one index entry, not the cards", async () => {
+      const m = meter(env.DB);
+      expect(await boardStamp(m.db)).toBe("t//0"); // the seed's updated_at, no setup yet
+      expect(m.read()).toBeLessThanOrEqual(4);
+      for (const q of m.sqls) expect(await queryPlan(q), q).not.toMatch(/^SCAN cards/m);
+    });
   });
 
   it("account managers come from the cache after the first call", async () => {

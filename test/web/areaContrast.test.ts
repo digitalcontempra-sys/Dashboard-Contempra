@@ -33,8 +33,9 @@ describe("area chip contrast", () => {
     ["light", light, [255, 255, 255]],
     ["dark", dark, [13, 15, 20]],
   ] as const) {
-    it(`meets AA in ${mode} mode for every area`, () => {
-      for (const role of ROLE_ORDER) {
+    it(`meets AA in ${mode} mode for every area and General`, () => {
+      // General (people without an area, the creators' cards) is the gray one on the Production Board.
+      for (const role of [...ROLE_ORDER, "general"]) {
         const token = AREA_TOKEN[role];
         const tint = mix(rgb(block, token), page, alpha(block));
         const r = ratio(rgb(block, `${token}-ink`), tint);
