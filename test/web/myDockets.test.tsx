@@ -19,7 +19,7 @@ const dashboard = (me: object) =>
   mockApi({
     "GET /api/auth/me": () => me,
     "GET /api/dockets": () => list,
-    "GET /api/account-managers": () => [],
+    "GET /api/account-managers": () => ({ people: [], other: [] }),
     "GET /api/sync/status": () => ({ lastRunAt: null, lastSuccessAt: null, lastError: null, configured: true }),
   });
 const docketCalls = (calls: { url: URL }[]) => calls.filter((c) => c.url.pathname === "/api/dockets");

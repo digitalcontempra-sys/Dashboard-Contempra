@@ -28,7 +28,7 @@ const dto = (over: Record<string, unknown> = {}) => ({
 const lists = {
   "GET /api/roles": () => [],
   "GET /api/assignees": () => [],
-  "GET /api/account-managers": () => [],
+  "GET /api/account-managers": () => ({ people: [], other: [] }),
 };
 const detail = {
   workOrder: "91488", customer: "Encore Lounge", project: "letters", accountManager: "JB", dateIso: "2026-11-05",

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import type { AccountManagerCount } from "../shared/types";
+import type { AccountManagerOptions } from "../shared/types";
 import { api } from "./api";
 
 export function useDebounced<T>(value: T, ms = 250): T {
@@ -44,7 +44,7 @@ export function useParam(key: string): [string, (v: string | null) => void] {
 export function useAccountManagers() {
   return useQuery({
     queryKey: ["account-managers"],
-    queryFn: () => api<AccountManagerCount[]>("/api/account-managers"),
+    queryFn: () => api<AccountManagerOptions>("/api/account-managers"),
     staleTime: 10 * 60_000,
   });
 }

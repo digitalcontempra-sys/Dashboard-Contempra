@@ -5,6 +5,7 @@ import { deriveTimeBucket, todayInBusinessTz, type DashSection } from "../../sha
 import {
   PAGE_SIZE,
   type AccountManagerCount,
+  type AccountManagerOptions,
   type DocketDetail,
   type DocketListResponse,
   type DocketSummary,
@@ -21,7 +22,8 @@ export type DocketQuery = {
   view: DocketView;
   history?: HistoryFilter;
   bucket?: DashSection;
-  am?: string;
+  /** Account-manager filter (J): one code, or every code of a person (an empty list matches nothing). */
+  am?: string | string[];
   q?: string;
   page?: number;
   /** My Dockets: only dockets whose J is one of these codes (upper case). An empty list matches nothing. */
@@ -37,7 +39,7 @@ export type DocketQuery = {
   focus?: DashFocus;
 };
 
-export type NonBilledQuery = { tab: NonBilledTab; am?: string; q?: string; page?: number };
+export type NonBilledQuery = { tab: NonBilledTab; am?: string | string[]; q?: string; page?: number };
 
 type Row = Record<string, unknown> & { work_order: string };
 
@@ -163,8 +165,12 @@ function toSummary(r: Row, today: string): DocketSummary {
   };
 }
 
-function commonFilters(where: string[], named: Record<string, unknown>, am?: string, q?: string): void {
-  if (am) {
+function commonFilters(where: string[], named: Record<string, unknown>, am?: string | string[], q?: string): void {
+  if (Array.isArray(am)) {
+    // A person: one index range per code (idx_dockets_am_cover); no codes matches nothing.
+    am.forEach((c, i) => (named[`am${i}`] = c.trim().toUpperCase()));
+    where.push(am.length ? `account_manager IN (${am.map((_, i) => `:am${i}`).join(", ")})` : "0");
+  } else if (am) {
     where.push("account_manager = :am");
     named.am = am.trim().toUpperCase();
   }
@@ -200,7 +206,10 @@ export async function listDockets(db: D1Database, p: DocketQuery, now: Date): Pr
   // D1 rows read: sections, counts and the page order only use columns of the covering indexes
   // (migration 0015), so they read one index entry per docket. Full rows and the per-docket extras
   // are read for the page alone (CROSS JOIN keeps the page as the outer loop: SQLite never reorders it).
-  const withSections = `WITH base AS (SELECT work_order, date_iso, due_iso, due_rush, ${flags} FROM dockets WHERE ${where.join(" AND ")}),
+  // A person's codes (IN list): without the hint the planner walks every docket of the view by date
+  // to skip the sort, reading each full row (about 500 instead of about 100 on production data).
+  const amHint = Array.isArray(p.am) && p.am.length ? " INDEXED BY idx_dockets_am_cover" : "";
+  const withSections = `WITH base AS (SELECT work_order, date_iso, due_iso, due_rush, ${flags} FROM dockets${amHint} WHERE ${where.join(" AND ")}),
     sec AS (SELECT *, ${SECTION_SQL} AS section FROM base)`;
   const listWhere = p.bucket ? "section = :section" : "1";
   named.section = p.bucket ?? null;
@@ -213,7 +222,7 @@ export async function listDockets(db: D1Database, p: DocketQuery, now: Date): Pr
   // instead of sorting every closed docket. A narrowing filter (Completed / Cancelled too: few
   // cancelled ones would mean walking most of the index) keeps the default plan.
   const plainHistory =
-    p.view === "history" && (p.history ?? "all") === "all" && !p.bucket && !p.am && !p.q?.trim() && !p.codes && !p.followed && !p.focus;
+    p.view === "history" && (p.history ?? "all") === "all" && !p.bucket && p.am === undefined && !p.q?.trim() && !p.codes && !p.followed && !p.focus;
   const pgSql = plainHistory
     ? `pg AS (SELECT work_order, 0 AS new_order_flag, NULL AS ready_since FROM dockets INDEXED BY idx_dockets_wo_num
          WHERE ${where.join(" AND ")} ${HISTORY_ORDER} LIMIT :limit OFFSET :offset)`
@@ -354,6 +363,45 @@ export async function listAccountManagers(db: D1Database, now = new Date()): Pro
     .bind(AM_CACHE_KEY, JSON.stringify({ at: now.toISOString(), list } satisfies AmCache))
     .run();
   return list;
+}
+
+/**
+ * The account-manager filter: each person with codes once, by name (A-Z), with all their codes; then
+ * the codes in column J that nobody owns. Reads the cached code list plus the small user tables.
+ */
+export async function accountManagerOptions(db: D1Database, now = new Date()): Promise<AccountManagerOptions> {
+  const [list, { results }] = await Promise.all([
+    listAccountManagers(db, now),
+    db
+      .prepare(
+        `SELECT u.id, u.full_name, c.code FROM user_codes c JOIN users u ON u.id = c.user_id
+         ORDER BY u.full_name COLLATE NOCASE, u.id, c.sort`,
+      )
+      .all<{ id: number; full_name: string; code: string }>(),
+  ]);
+  const people: AccountManagerOptions["people"] = [];
+  for (const r of results) {
+    const last = people[people.length - 1];
+    if (last?.id === r.id) last.codes.push(r.code);
+    else people.push({ id: r.id, name: r.full_name, codes: [r.code] });
+  }
+  const owned = new Set(results.map((r) => r.code));
+  const other = list
+    .map((a) => a.accountManager)
+    .filter((c) => !owned.has(c))
+    .sort();
+  return { people, other };
+}
+
+/** `am` from the URL: `u:<user id>` = all of that person's codes (none for an unknown id), else one code. */
+export async function resolveAm(db: D1Database, raw: string | undefined): Promise<string | string[] | undefined> {
+  const m = /^u:(\d+)$/.exec(raw?.trim() ?? "");
+  if (!m) return raw?.trim() || undefined;
+  const { results } = await db
+    .prepare("SELECT code FROM user_codes WHERE user_id = ? ORDER BY sort")
+    .bind(Number(m[1]))
+    .all<{ code: string }>();
+  return results.map((r) => r.code);
 }
 
 /** Called by the syncs with the account managers of the rows they write: a new code drops the cache. */

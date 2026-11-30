@@ -54,7 +54,7 @@ describe("expired session", () => {
     mockApi({
       "GET /api/auth/me": () => ({ id: 3, username: "mb", fullName: "Meinrad", accessLevel: "manager", roles: [] }),
       "GET /api/dockets": () => Response.json({ error: "Not signed in" }, { status: 401 }),
-      "GET /api/account-managers": () => [],
+      "GET /api/account-managers": () => ({ people: [], other: [] }),
       "GET /api/sync/status": () => Response.json({ error: "Not signed in" }, { status: 401 }),
     });
     renderApp("/dashboard");

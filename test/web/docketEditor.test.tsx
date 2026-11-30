@@ -16,7 +16,7 @@ const lists = {
     { id: "printer_roll", label: "Printer Roll" },
   ],
   "GET /api/assignees": () => [{ id: 7, fullName: "Ana Lopez", roles: ["designer"] }],
-  "GET /api/account-managers": () => [{ accountManager: "JB", count: 3 }],
+  "GET /api/account-managers": () => ({ people: [], other: ["JB"] }),
 };
 
 const saved = (form: unknown) => ({

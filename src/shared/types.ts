@@ -86,6 +86,9 @@ export type ReviewItemDTO = {
 
 export type AccountManagerCount = { accountManager: string; count: number };
 
+/** GET /api/account-managers: people (A-Z) with their codes; codes in column J nobody owns (A-Z). */
+export type AccountManagerOptions = { people: { id: number; name: string; codes: string[] }[]; other: string[] };
+
 export type SyncStatus = {
   lastRunAt: string | null;
   lastSuccessAt: string | null;

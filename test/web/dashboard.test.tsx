@@ -37,7 +37,13 @@ function setup(syncOver: Record<string, unknown> = {}) {
       pageSize: 50,
       counts: { rush_today: 3, upcoming: 1, new_orders: 0, no_due_date: 1, daily_complete: 0 },
     }),
-    "GET /api/account-managers": () => [{ accountManager: "MB", count: 10 }],
+    "GET /api/account-managers": () => ({
+      people: [
+        { id: 7, name: "Ali", codes: ["AR", "ALI"] },
+        { id: 3, name: "Danni", codes: ["DA", "DB"] },
+      ],
+      other: ["CF", "MN"],
+    }),
     "GET /api/sync/status": () => ({
       lastRunAt: new Date().toISOString(),
       lastSuccessAt: new Date().toISOString(),
@@ -101,7 +107,7 @@ describe("Main Dashboard", () => {
         pageSize: 50,
         counts: { rush_today: 0, upcoming: 0, new_orders: 1, no_due_date: 0, daily_complete: 1 },
       }),
-      "GET /api/account-managers": () => [],
+      "GET /api/account-managers": () => ({ people: [], other: [] }),
       "GET /api/sync/status": () => ({ lastRunAt: null, lastSuccessAt: null, lastError: null, configured: true }),
       "GET /api/roles": () => [],
       "GET /api/assignees": () => [],
@@ -145,6 +151,37 @@ describe("Main Dashboard", () => {
         true,
       ),
     );
+  });
+
+  it("Account Manager filter: people by name, then unowned codes under Other; a person filters by all codes", async () => {
+    const { calls } = setup();
+    renderApp("/dashboard");
+    const select = await screen.findByRole("combobox", { name: "Account Manager" });
+    await waitFor(() => expect(within(select).getAllByRole("option")).toHaveLength(5));
+    expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "All Account Managers",
+      "Ali",
+      "Danni",
+      "CF",
+      "MN",
+    ]);
+    const other = within(select).getByRole("group", { name: "Other" });
+    expect(within(other).getAllByRole("option").map((o) => o.textContent)).toEqual(["CF", "MN"]);
+    await userEvent.selectOptions(select, "Danni");
+    await waitFor(() =>
+      expect(calls.some((c) => c.url.pathname === "/api/dockets" && c.url.searchParams.get("am") === "u:3")).toBe(true),
+    );
+    await userEvent.selectOptions(select, "MN");
+    await waitFor(() =>
+      expect(calls.some((c) => c.url.pathname === "/api/dockets" && c.url.searchParams.get("am") === "MN")).toBe(true),
+    );
+  });
+
+  it("an old link with a single code keeps that code selected (it filters by that code only)", async () => {
+    setup();
+    renderApp("/dashboard?am=DB");
+    const select = await screen.findByRole("combobox", { name: "Account Manager" });
+    await waitFor(() => expect((select as HTMLSelectElement).selectedOptions[0]?.textContent).toBe("DB"));
   });
 
   it("switching to On Hold and History requests those views", async () => {

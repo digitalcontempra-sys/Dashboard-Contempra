@@ -35,7 +35,7 @@ describe("Non Billed Jobs", () => {
     const { calls } = mockApi({
       "GET /api/auth/me": () => managerUser,
       "GET /api/non-billed": (url) => page(url.searchParams.get("tab") ?? "ready"),
-      "GET /api/account-managers": () => [],
+      "GET /api/account-managers": () => ({ people: [], other: [] }),
     });
     renderApp("/non-billed");
     expect(await screen.findByText("Done Unbilled")).toBeInTheDocument();

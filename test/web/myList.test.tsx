@@ -69,7 +69,7 @@ function dashboard(items: object[], extra: Record<string, H> = {}) {
       pageSize: 50,
       counts: { rush_today: 0, upcoming: items.length, new_orders: 0, no_due_date: 0, daily_complete: 0 },
     }),
-    "GET /api/account-managers": () => [],
+    "GET /api/account-managers": () => ({ people: [], other: [] }),
     "GET /api/sync/status": () => ({ lastRunAt: null, lastSuccessAt: null, lastError: null, configured: true }),
     "GET /api/my-cards/summary": () => ({ newCount: 0, activeCount: 0, soundOn: true, newTasks: 0, doneTasks: 0 }),
     "GET /api/assignees": () => [],

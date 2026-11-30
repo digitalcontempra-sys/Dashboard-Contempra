@@ -84,6 +84,14 @@ describe("D1 rows read on the hot paths", () => {
   it("a section, an account manager, On Hold", async () => {
     expect((await measureList({ view: "active", bucket: "upcoming" })).rows).toBeLessThan(1300);
     expect((await measureList({ view: "active", am: "JS" })).rows).toBeLessThan(300);
+    // A person with several codes: one index range per code, never the whole table.
+    const several = await measureList({ view: "active", am: ["JS", "KL", "RT"] });
+    expect(several.rows).toBeLessThan(400);
+    await expectNoDocketScan(several.sqls);
+    const people = await measureList({ view: "history", am: ["JS", "KL"] });
+    // About 1k closed dockets match: each is counted and sorted once (History refreshes every 5 min).
+    expect(people.rows).toBeLessThan(3_200);
+    await expectNoDocketScan(people.sqls);
     expect((await measureList({ view: "on_hold" })).rows).toBeLessThan(400);
   });
 

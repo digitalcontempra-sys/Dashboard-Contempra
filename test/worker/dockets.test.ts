@@ -74,6 +74,17 @@ describe("listDockets", () => {
     expect(all.items.map((i) => i.workOrder)).toEqual(["109", "108", "107", "106"]); // WO desc
   });
 
+  it("filters by several account-manager codes (a person) or none", async () => {
+    expect(ids((await listDockets(env.DB, { view: "active", am: ["JB", "db"] }, NOW)).items)).toEqual([
+      "101", "102", "103", "104", "200", "91487",
+    ]);
+    // A person without codes matches nothing.
+    expect((await listDockets(env.DB, { view: "active", am: [] }, NOW)).total).toBe(0);
+    // With My Dockets codes too: both apply.
+    expect(ids((await listDockets(env.DB, { view: "active", am: ["JB", "DB"], codes: ["DB"] }, NOW)).items)).toEqual(["104"]);
+    expect((await listDockets(env.DB, { view: "history", am: [] }, NOW)).items).toEqual([]);
+  });
+
   it("filters by account manager and search", async () => {
     expect(ids((await listDockets(env.DB, { view: "active", am: "jb" }, NOW)).items)).toEqual(["101", "102", "103", "200", "91487"]);
     expect(ids((await listDockets(env.DB, { view: "active", q: "914" }, NOW)).items)).toEqual(["91487"]);
@@ -142,6 +153,46 @@ describe("docket routes", () => {
     expect((await api("/api/needs-review", { cookie: mgr })).status).toBe(200);
     expect((await api("/api/account-managers", { cookie: mgr })).status).toBe(200);
   });
+  it("account managers: people by name with all their codes, then unowned codes under Other", async () => {
+    await resetAuthTables();
+    const danni = await createUser("danni", "manager");
+    const ali = await createUser("ali", "manager");
+    await createUser("nocodes", "manager");
+    await env.DB.prepare("UPDATE users SET full_name = 'Danni' WHERE id = ?").bind(danni).run();
+    await env.DB.prepare("UPDATE users SET full_name = 'ali' WHERE id = ?").bind(ali).run();
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM user_codes"),
+      env.DB.prepare("DELETE FROM app_settings WHERE key = 'account_managers'"),
+      env.DB.prepare("INSERT INTO user_codes (code, user_id, sort) VALUES ('DB', ?, 1), ('DA', ?, 0)").bind(danni, danni),
+      env.DB.prepare("INSERT INTO user_codes (code, user_id, sort) VALUES ('ALI', ?, 0)").bind(ali),
+    ]);
+    const mgr = await login("danni");
+    const res = await api("/api/account-managers", { cookie: mgr });
+    expect(await res.json()).toEqual({
+      people: [
+        { id: ali, name: "ali", codes: ["ALI"] },
+        { id: danni, name: "Danni", codes: ["DA", "DB"] },
+      ],
+      // Codes in column J that nobody owns, A-Z (DB belongs to Danni).
+      other: ["JB", "MB"],
+    });
+
+    // A person filters by all their codes; a single code still works.
+    const wos = async (am: string, extra = "") =>
+      ((await (await api(`/api/dockets?view=active&am=${encodeURIComponent(am)}${extra}`, { cookie: mgr })).json()) as {
+        items: { workOrder: string }[];
+      }).items.map((i) => i.workOrder).sort();
+    expect(await wos(`u:${danni}`)).toEqual(["104"]);
+    expect(await wos("JB")).toEqual(["101", "102", "103", "200", "91487"]);
+    expect(await wos(`u:${ali}`)).toEqual([]);
+    expect(await wos("u:99999")).toEqual([]);
+    // With My Dockets (my codes DA + DB) and search.
+    expect(await wos(`u:${danni}`, "&mine=1")).toEqual(["104"]);
+    expect(await wos(`u:${danni}`, "&q=nothing")).toEqual([]);
+    const nb = await api(`/api/non-billed?tab=open&am=u:${danni}`, { cookie: mgr });
+    expect(((await nb.json()) as { items: { workOrder: string }[] }).items.map((i) => i.workOrder)).toEqual(["104"]);
+  });
+
   it("rejects an unknown view", async () => {
     await resetAuthTables();
     await createUser("mgr", "manager");

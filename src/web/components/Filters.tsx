@@ -25,18 +25,35 @@ export function SearchBox({ value, onChange }: { value: string; onChange: (v: st
   );
 }
 
+/**
+ * Each person with codes once, by name (value `u:<id>`: all their codes), then the codes in column J
+ * nobody owns under "Other". A single code from an old link stays selectable.
+ */
 export function AccountManagerSelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const { data } = useAccountManagers();
+  const people = data?.people ?? [];
+  const other = data?.other ?? [];
+  const known = value === "" || people.some((p) => `u:${p.id}` === value) || other.includes(value);
   return (
     <label className="block shrink-0">
       <span className="sr-only">Account Manager</span>
       <select className="field w-auto pr-8" value={value} onChange={(e) => onChange(e.target.value)} aria-label="Account Manager">
         <option value="">All Account Managers</option>
-        {data?.map((a) => (
-          <option key={a.accountManager} value={a.accountManager}>
-            {a.accountManager}
+        {people.map((p) => (
+          <option key={p.id} value={`u:${p.id}`}>
+            {p.name}
           </option>
         ))}
+        {!known && <option value={value}>{value}</option>}
+        {other.length > 0 && (
+          <optgroup label="Other">
+            {other.map((code) => (
+              <option key={code} value={code}>
+                {code}
+              </option>
+            ))}
+          </optgroup>
+        )}
       </select>
     </label>
   );

@@ -5,7 +5,7 @@ import type { DocketView, HistoryFilter, NonBilledTab } from "../../shared/types
 import type { AppEnv } from "../app";
 import { requireAuth, requireLevel } from "../auth/sessions";
 import { userCodes } from "../users/codes";
-import { getDocket, listAccountManagers, listDockets, listNonBilled, listReview } from "../db/dockets";
+import { accountManagerOptions, getDocket, listDockets, listNonBilled, listReview, resolveAm } from "../db/dockets";
 import { cachedJson, timeSlot } from "../http/etag";
 import { todayInBusinessTz } from "../../shared/rules";
 
@@ -39,10 +39,11 @@ docketRoutes.get("/dockets", async (c) => {
   const now = new Date();
   // Sections depend on the date; Waiting on you also ages with the clock.
   const extra = [todayInBusinessTz(now), focus ? timeSlot(now) : ""];
-  return cachedJson(c, extra, () =>
+  // `am` is resolved inside: a 304 (nothing changed, user_codes included) reads nothing more.
+  return cachedJson(c, extra, async () =>
     listDockets(
       c.env.DB,
-      { view: focus ? "active" : view!, history, bucket, am: q.am, q: q.q, page: Number(q.page) || 1, codes, viewerId: me, followed, focus },
+      { view: focus ? "active" : view!, history, bucket, am: await resolveAm(c.env.DB, q.am), q: q.q, page: Number(q.page) || 1, codes, viewerId: me, followed, focus },
       now,
     ),
   );
@@ -73,9 +74,9 @@ docketRoutes.get("/non-billed", async (c) => {
   const q = c.req.query();
   const tab = pick(q.tab, TABS, "ready");
   if (tab === null) return c.json({ error: "Invalid filter" }, 400);
-  return c.json(await listNonBilled(c.env.DB, { tab: tab!, am: q.am, q: q.q, page: Number(q.page) || 1 }, new Date()));
+  return c.json(await listNonBilled(c.env.DB, { tab: tab!, am: await resolveAm(c.env.DB, q.am), q: q.q, page: Number(q.page) || 1 }, new Date()));
 });
 
 docketRoutes.get("/needs-review", async (c) => c.json(await listReview(c.env.DB)));
 
-docketRoutes.get("/account-managers", async (c) => c.json(await listAccountManagers(c.env.DB)));
+docketRoutes.get("/account-managers", async (c) => c.json(await accountManagerOptions(c.env.DB)));
