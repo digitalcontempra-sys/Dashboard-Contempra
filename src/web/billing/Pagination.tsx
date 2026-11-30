@@ -2,7 +2,7 @@ import { PAGE_SIZES, pageRange } from "../../shared/nonBilledTable";
 import { Icon } from "../components/Icon";
 
 const PAGE_BTN =
-  "inline-flex size-9 items-center justify-center rounded-[10px] text-sm font-semibold tabular-nums transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40 disabled:hover:bg-transparent";
+  "inline-flex size-8 items-center sm:size-9 justify-center rounded-[10px] text-sm font-semibold tabular-nums transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40 disabled:hover:bg-transparent";
 
 export function Pagination({
   page,
@@ -32,7 +32,7 @@ export function Pagination({
         </button>
         {pageRange(page, count).map((p, i) =>
           p === "gap" ? (
-            <span key={`gap${i}`} className="inline-flex size-9 items-center justify-center text-text-3" aria-hidden="true">
+            <span key={`gap${i}`} className="inline-flex size-8 items-center sm:size-9 justify-center text-text-3" aria-hidden="true">
               …
             </span>
           ) : (

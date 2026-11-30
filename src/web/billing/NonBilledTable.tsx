@@ -3,7 +3,11 @@ import { statusLabel, statusTone, type PillTone, type Sort, type SortKey } from 
 import type { NonBilledItem } from "../../shared/types";
 import { longDate } from "../format";
 
-/** Phone: checkbox, WO, Customer, AM, Status, Days. Dates from md, Project and Quote/PO/Deposit from xl. */
+/**
+ * Phone: checkbox, WO above Customer, AM, Status, Days. WO gets its own column from sm, dates from md,
+ * Project and Quote/PO/Deposit from xl.
+ */
+const SM = "hidden sm:table-cell";
 const MD = "hidden md:table-cell";
 const XL = "hidden xl:table-cell";
 
@@ -80,7 +84,7 @@ export function NonBilledTable({
                 <HeaderCheckbox state={headerState} onToggle={onToggleAll} />
               </span>
             </th>
-            <SortHeader label="WO" k="workOrder" sort={sort} onSort={onSort} />
+            <SortHeader label="WO" k="workOrder" sort={sort} onSort={onSort} className={SM} />
             <SortHeader label="Customer" k="customer" sort={sort} onSort={onSort} />
             <th scope="col" className={`${TH} ${XL}`}>Project</th>
             <th scope="col" className={TH}>AM</th>
@@ -118,9 +122,13 @@ export function NonBilledTable({
                     />
                   </label>
                 </td>
-                <td className={`${TD} font-mono text-[12.5px] font-semibold whitespace-nowrap tabular-nums`}>{d.workOrder}</td>
-                <td className={`${TD} w-[45%] max-w-0 truncate font-medium md:w-[30%] xl:w-[24%]`} title={d.customer ?? undefined}>
-                  {d.customer ?? "—"}
+                <td className={`${TD} ${SM} font-mono text-[12.5px] font-semibold whitespace-nowrap tabular-nums`}>{d.workOrder}</td>
+                <td className={`${TD} w-[60%] max-w-0 sm:w-[40%] md:w-[30%] xl:w-[24%]`} title={d.customer ?? undefined}>
+                  {/* Phone: the work order sits above the customer, so the name keeps its width. */}
+                  <span className="block font-mono text-[11px] font-semibold text-text-3 tabular-nums sm:hidden" aria-hidden="true">
+                    #{d.workOrder}
+                  </span>
+                  <span className="block truncate font-medium">{d.customer ?? "—"}</span>
                 </td>
                 <td className={`${TD} ${XL} w-[22%] max-w-0 truncate text-text-2`} title={d.project ?? undefined}>
                   {d.project ?? ""}
