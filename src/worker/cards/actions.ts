@@ -46,7 +46,10 @@ async function movedError(db: D1Database, cardId: number): Promise<ServiceError>
   const who = await db
     .prepare(
       `SELECT u.full_name FROM card_events e JOIN users u ON u.id = e.user_id
-       WHERE e.card_id = ? AND e.action IN ('continued', 'sent_back', 'field', 'activated') ORDER BY e.id DESC LIMIT 1`,
+       WHERE e.card_id = ? AND e.action IN ('continued', 'sent_back', 'field', 'activated')
+         -- Photo uploads log a field event but do not move the card.
+         AND json_extract(e.detail_json, '$.photos') IS NULL
+       ORDER BY e.id DESC LIMIT 1`,
     )
     .bind(cardId)
     .first<{ full_name: string }>();

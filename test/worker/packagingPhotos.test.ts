@@ -96,6 +96,16 @@ describe("Finishing / Packaging photos", () => {
     expect(v.packed).toEqual([]);
   });
 
+  it("a stale move names who moved the card, not who added a photo later", async () => {
+    const { pat, wo, card } = await packing();
+    const stale = await cardOf(wo, s.ids.pat);
+    expect((await saveFields(stale, pat, { leftAt: "Rack 3" })).status).toBe(200);
+    expect((await upload(card.id, s.manager)).status).toBe(200);
+    const res = await saveFields(stale, pat, { leftAt: "Rack 4" });
+    expect(res.status).toBe(409);
+    expect(await errorOf(res)).toBe("This card was already moved by pat.");
+  });
+
   it("History shows where it was left and photo changes", async () => {
     const { pat, wo, card } = await packing();
     const c = await cardOf(wo, s.ids.pat);
