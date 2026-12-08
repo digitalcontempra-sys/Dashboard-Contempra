@@ -15,6 +15,7 @@ import { ServiceError } from "../dockets/errors";
 import type { Env } from "../env";
 import { assertComplete, assertFresh, assertLive, guardedUpdate, loadForAction, sendBackRouteCard } from "./actions";
 import { cardDTO } from "./dto";
+import { batchWithLabour, labourDetail, planLabourFill } from "./labour";
 import { eventStmt, receivedDetail, type CardRow } from "./service";
 import { queueCardSheet } from "./sheetSync";
 
@@ -201,7 +202,9 @@ export async function continueTo(env: Env, user: SessionUser, id: number, to: un
   if (card.stage === "waiting_design" || card.stage === "waiting_sample") {
     await eventStmt(db, card, card.work_order, "approved", user.id, now).run();
   }
-  await eventStmt(db, card, card.work_order, "continued", user.id, now, { to: targets }).run();
+  // A production card's part is done: its LABOUR row goes in the same batch (never the creator's card).
+  const labour = await planLabourFill(db, card, user.id, new Date(now));
+  await batchWithLabour(db, [eventStmt(db, card, card.work_order, "continued", user.id, now, { to: targets, ...labourDetail(labour) })], labour);
   for (const t of targets) await giveCard(db, card.work_order, t, { userId: user.id, cardId: card.id }, now);
   await dropRouteWaiting(db, card.work_order, user.id, now);
   await queueCardSheet(db, card.work_order);
@@ -227,7 +230,8 @@ export async function finishCard(env: Env, user: SessionUser, id: number, kind: 
   const creatorId = await creatorOf(db, card.work_order);
   const now = new Date().toISOString();
   await guardedUpdate(db, card, DONE_SQL, user.id, now, now);
-  await eventStmt(db, card, card.work_order, FINISH[kind].action, user.id, now, { back: creatorId }).run();
+  const labour = await planLabourFill(db, card, user.id, new Date(now));
+  await batchWithLabour(db, [eventStmt(db, card, card.work_order, FINISH[kind].action, user.id, now, { back: creatorId, ...labourDetail(labour) })], labour);
   await returnToCreator(db, card.work_order, FINISH[kind].stage, { userId: user.id, cardId: card.id }, now);
   await dropRouteWaiting(db, card.work_order, user.id, now);
   await queueCardSheet(db, card.work_order);

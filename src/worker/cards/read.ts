@@ -206,6 +206,12 @@ function describe(action: string, roleId: string, d: Record<string, unknown>, na
   }
 }
 
+/** A move that found the LABOUR table full says so (labour autofill). */
+function withLabourNote(action: string, roleId: string, d: Record<string, unknown>, names: Map<number, string>): string {
+  const text = describe(action, roleId, d, names);
+  return d.labourFull === true ? `${text} · Labour table full` : text;
+}
+
 export async function docketHistory(env: Env, wo: string): Promise<CardEventDTO[]> {
   const { results } = await env.DB.prepare(
     `SELECT e.action, e.detail_json, e.at, e.role_id, u.full_name FROM card_events e
@@ -221,6 +227,6 @@ export async function docketHistory(env: Env, wo: string): Promise<CardEventDTO[
     area: AREA_LABEL[r.role_id] ?? r.role_id,
     user: r.full_name,
     action: r.action,
-    detail: describe(r.action, r.role_id, JSON.parse(r.detail_json) as Record<string, unknown>, names),
+    detail: withLabourNote(r.action, r.role_id, JSON.parse(r.detail_json) as Record<string, unknown>, names),
   }));
 }

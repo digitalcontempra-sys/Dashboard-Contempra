@@ -12,6 +12,7 @@ import {
   type DocketForm,
   type ProductionJob,
 } from "../../shared/docketForm";
+import { mergeLabourFills, type LabourFill } from "../../shared/labour";
 import type { SessionUser, VirtualDocketDTO } from "../../shared/types";
 import { forgetAccountManagersIfNew, getDocket } from "../db/dockets";
 import type { Env } from "../env";
@@ -51,7 +52,10 @@ type VirtualRow = {
   deleted_at: string | null;
   deleted_row_json: string | null;
   new_order: number;
+  labour_fills: string;
 };
+
+const fillsOf = (row: Pick<VirtualRow, "labour_fills"> | null): LabourFill[] => (row ? (JSON.parse(row.labour_fills ?? "[]") as LabourFill[]) : []);
 
 /** Google failures become user-facing errors; a disconnected account says so. */
 function googleError(e: unknown, message: string): ServiceError {
@@ -160,6 +164,7 @@ async function toDto(db: D1Database, row: VirtualRow, jobs: ProductionJob[], act
     deletedAt: row.deleted_at,
     sheet: await sheetExtras(db, row.work_order),
     packed: await packedAt(db, row.work_order),
+    labourFills: fillsOf(row),
   };
 }
 
@@ -302,8 +307,11 @@ export async function updateDocket(
     // Inside the lock, read-check-write is atomic for the app's own saves.
     const existing = await loadVirtual(db, wo);
     if (existing?.deleted_at) throw new ServiceError(409, "This docket is in the Trash");
-    const current = existing?.version ?? 0;
-    if ((input.version ?? 0) !== current) {
+    let current = existing?.version ?? 0;
+    // Labour rows the server filled since the editor opened (or since an old draft) are merged, not a conflict.
+    const merged = existing && (input.version ?? 0) !== current ? mergeLabourFills(form.labour ?? [], input.version ?? 0, current, fillsOf(existing)) : null;
+    if (merged) form.labour = merged;
+    else if ((input.version ?? 0) !== current) {
       const who = existing?.updated_by
         ? await db.prepare("SELECT full_name FROM users WHERE id = ?").bind(existing.updated_by).first<{ full_name: string }>()
         : null;
@@ -329,18 +337,27 @@ export async function updateDocket(
     const now = new Date().toISOString();
     // Handing it to people ends a new order; a plain save leaves the flag as it was.
     const flag = targets ? 0 : newOrder ? 1 : null;
-    await db.batch([
+    // Guarded by version: a labour autofill landing while the sheet was written is merged and saved again.
+    const upsert = () =>
       db
         .prepare(
           `INSERT INTO virtual_dockets (work_order, state, form_json, version, created_by, created_at, updated_by, updated_at, new_order)
            VALUES (?1, 'saved', ?2, ?3, ?4, ?5, ?4, ?5, coalesce(?6, 0))
            ON CONFLICT (work_order) DO UPDATE SET form_json = excluded.form_json, version = excluded.version,
              updated_by = excluded.updated_by, updated_at = excluded.updated_at, state = 'saved',
-             new_order = coalesce(?6, new_order)`,
+             new_order = coalesce(?6, new_order)
+           WHERE virtual_dockets.version = ?7`,
         )
-        .bind(wo, JSON.stringify(form), current + 1, actor.id, now, flag),
-      ...(jobs ? jobStatements(db, wo, jobs) : []),
-    ]);
+        .bind(wo, JSON.stringify(form), current + 1, actor.id, now, flag, current);
+    const [written] = await db.batch([upsert(), ...(jobs ? jobStatements(db, wo, jobs) : [])]);
+    for (let attempt = 0, changes = written.meta.changes; changes === 0; attempt++) {
+      const fresh = await loadVirtual(db, wo);
+      const again = fresh && attempt < 3 ? mergeLabourFills(form.labour ?? [], current, fresh.version, fillsOf(fresh)) : null;
+      if (!again) throw new ServiceError(409, "This docket was changed by someone else. Reload to see the latest version.");
+      form.labour = again;
+      current = fresh!.version;
+      changes = (await upsert().run()).meta.changes;
+    }
     if (jobs) await reconcileCards(db, wo, jobs, actor.id, now);
     if (targets) await startHandoff(db, wo, actor.id, targets, now);
     if (newOrder) await queueCardSheet(db, wo);

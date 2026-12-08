@@ -17,6 +17,8 @@ export type VirtualDocketDTO = {
   sheet: { notes: string | null };
   /** Where Finishing / Packaging left the job (newest first): for whoever picks it up. Never prices. */
   packed: PackedDTO[];
+  /** Labour rows the server filled lately (newest last): the editor merges them into an older draft. */
+  labourFills?: import("./labour").LabourFill[];
 };
 
 /** One Finishing card's "I left this job at…" and its photos. */
