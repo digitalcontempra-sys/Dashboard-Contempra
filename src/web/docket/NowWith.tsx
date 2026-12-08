@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AREA_LABEL } from "../../shared/cards";
 import { reassignChoices } from "../../shared/handoff";
 import type { AssigneeDTO, NowWithCardDTO, NowWithDTO, TeamDTO } from "../../shared/types";
@@ -76,10 +77,10 @@ export function NowWith({ workOrder, people, teams }: { workOrder: string; peopl
           {cards.map((c) => (
             <li key={c.id} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 rounded-xl bg-surface-2 px-3 py-2">
               <span className="size-2.5 shrink-0 rounded-full" style={{ background: areaColor(c.roleId) }} aria-hidden="true" />
-              <span data-holder className="min-w-0 flex-1 text-sm font-semibold break-words">
+              <span data-holder className="min-w-0 flex-1 basis-40 text-sm font-semibold break-words">
                 {`${c.holder} · ${AREA_LABEL[c.roleId] ?? c.roleId} · ${c.state}`}
               </span>
-              <span className="flex shrink-0 gap-1.5">
+              <span className="ml-auto flex shrink-0 gap-1.5">
                 <button
                   type="button"
                   className="btn-ghost min-h-9 px-2.5 text-xs"
@@ -210,7 +211,8 @@ function ReassignDialog({
   const shown = choices.filter((c) => !q || c.label.toLowerCase().includes(q));
   const area = AREA_LABEL[card.roleId] ?? card.roleId;
 
-  return (
+  // On the body: the sticky Send to panel is its own stacking context, which would trap the overlay under the header.
+  return createPortal(
     <div className="fixed inset-0 z-40 flex items-end justify-center sm:items-center sm:p-6">
       <div className="animate-fade-in absolute inset-0 bg-black/25 backdrop-blur-[3px]" onClick={onClose} aria-hidden="true" />
       <section
@@ -295,6 +297,7 @@ function ReassignDialog({
           </button>
         </div>
       </section>
-    </div>
+    </div>,
+    document.body,
   );
 }

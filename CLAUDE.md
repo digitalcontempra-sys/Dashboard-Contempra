@@ -49,7 +49,8 @@ A production dashboard for **Contempra Signs** (a sign shop in Winnipeg). It sit
   - `I'm on it`, `Continue →` (to one or more people, each with `What to do`), `Done` (back to the creator), `← Send back` (with a reason, to whoever handed it over);
   - `Proof sent` (Designer) / `Sample sent` (Printer Roll, Printer FB, Laminate Roll, Liquid Lam): back to the creator, waiting for the client;
   - on the creator's card: `Close docket` (when `Ready to close`) or `Approved → Continue`;
-  - Admin `Restore` (Production tab of a docket);
+  - Admin `Restore` (Production tab of a docket; it also reopens a taken-back card);
+  - **Now with** (Edit Docket, docket in production, Admin/Manager; spec `2026-12-08-now-with-reassign-design.md`): the active hand-off cards (not the creator's) with **Reassign** (same area, people/teams found with "Search people", optional note = new What to do; fields kept, claim cleared, Starting for the new owner), **Take back** (confirm; the card becomes `done` + `withdrawn_at`, shown as `Taken back`; the creator's card reactivates) and **Send to someone else** (HandoffPicker, cards from the creator's card). Routes `GET /api/virtual-dockets/:wo/now-with`, `POST /api/virtual-dockets/:wo/send`, `POST /api/cards/:id/reassign`, `POST /api/cards/:id/take-back` (403 Staff, 409 stale version). Whoever loses the card gets a notice (`card_notices`, in `/api/my-cards/summary` `notices` + `newCount`; My Cards banner, `Got it` → `POST /api/card-notices/seen`);
   - a full history.
   - **Read Docket** (button in the card header): a read-only panel with the docket grouped (Customer, Dates, Work, Address & service, Order, Notes from the sheet, **Packed at**; no Link: the dashboard shows no Drive links, column P keeps it in the sheet) and **View PDF**. It never shows prices; Staff get a fresh price-free PDF. Spec `2026-11-24-read-docket-design.md`.
 - **Production Board** (managers; spec `2026-11-30-production-board-areas-design.md`): no side scroll. Header = Clock, filters (Area, Person, Search, bucket chips) and the `AreaMenu` in select mode (All areas, every area, General; folded on phones, `production.areasOpen`). **All areas** = one summary card per area (General last, gray): total, Rush/Today, Overdue, waiting / in progress, sent back, oldest, people (`src/shared/boardAreas.ts`, computed in the browser from the one board list, so filters change the counts). **One area** (`?area=<roleId>`, the source of truth for dropdown + menu; Back returns to All areas) = its cards in the My Cards grid, Rush/Today → Overdue → due date → undated. Skeleton while loading.
@@ -138,7 +139,7 @@ src/web/
   components/          Layout (nav, badge, sound toggle), DocketList, DocketDetail (tabs), DocketHistory, AreaChip/AreaLegend, BucketChip
   billing/             NonBilledTable, Pagination, exportXlsx (Non Billed Jobs)
   docket/              DocketPaper (paper replica), ProductionPanel (route editor), DocketPdf, afterSave
-migrations/            0001–0018 (D1). Add new ones as 0019_*.sql; never edit an applied one
+migrations/            0001–0019 (D1). Add new ones as 0020_*.sql; never edit an applied one
 data/catalogs/         material lists: roll-print, flatbed (Print FB), laminate (Laminate Roll)
 scripts/               publish.ps1, set-google-secrets.ps1, dev-setup.mjs, create-admin.mjs, import-fixture.mjs, xlsx_to_values.py
 test/                  shared/ (pure), worker/ (vitest-pool-workers + fakes), web/ (jsdom + mockApi)
@@ -163,7 +164,7 @@ test/                  shared/ (pure), worker/ (vitest-pool-workers + fakes), we
 - **STATUS column (v5).** Set up inserts a real column **L = STATUS** after ROLE; Inv…LINK move to M–Q and Stage…Photos to R–AE. The code still uses the original letters (A–P, Q–AD): `src/worker/sheet/layout.ts` translates them when the connected sheet has the column (`app_settings.status_column` = that sheet's id). `getGateways(env).sheet` and the sync reader (`readContempra`) translate; `getRawGateways` does not (only for inserting the column). The logical cell key `STATUS` writes L. Never hard-code the shifted letters.
 - **Column K (ROLE) + STATUS** show who has the docket now and in what state, in the same order: per active card, whoever pressed `I'm on it` (`In progress`), else its assignees, else its area label (`Starting`, or `Returned` after a send back). The creator's card shows `Ready to close`, `Waiting for design approval` or `Waiting for sample approval`. All cards done (closed) → K is whoever closed it, STATUS `Done`. A docket without cards keeps its K. Staff no longer type in K.
 - **`Production` tab:** one row per card (Work Order, Job, Step, Role, Assigned To, Status, Fields, Returned Reason, Updated By, Updated At).
-- **`Docket Tracking` tab** (from `v4`): one row per docket (Work Order, Customer, Tracking). Tracking is one cell, one line per event, Winnipeg time, e.g. `Ira - received from Mike - November 23 2026 - 9:37 AM`. Lines: `created` (from `virtual_dockets`), `received from <name>` (`activated`), `started` (`claimed`), `sent to <name> (<what to do>)` (`continued`), `returned to <name> (<reason>)` (`sent_back`), `done, back to <creator>`, `proof sent, back to …`, `sample sent, back to …`, `approved`, `closed`, `restored`. Old-route events keep their old text (`received`, `sent to <area>`, `done`). `Legacy Q-Y` is never touched again.
+- **`Docket Tracking` tab** (from `v4`): one row per docket (Work Order, Customer, Tracking). Tracking is one cell, one line per event, Winnipeg time, e.g. `Ira - received from Mike - November 23 2026 - 9:37 AM`. Lines: `created` (from `virtual_dockets`), `received from <name>` (`activated`), `started` (`claimed`), `sent to <name> (<what to do>)` (`continued`), `returned to <name> (<reason>)` (`sent_back`), `done, back to <creator>`, `proof sent, back to …`, `sample sent, back to …`, `approved`, `closed`, `restored`, `reassigned to <name> (<note>)` (`reassigned`), `took back from <name>` (`taken_back`). Old-route events keep their old text (`received`, `sent to <area>`, `done`). `Legacy Q-Y` is never touched again.
 - **Card → sheet writes go through a queue (`card_sheet_queue`).** D1 commits first. Then `flushCardSheet` runs in `waitUntil`, and the cron retries failures. Google being down never blocks production.
 - **Hand-off rules** (`src/worker/cards/handoff.ts`, pure rules in `src/shared/handoff.ts`, spec `2026-11-23-docket-handoff-flow-design.md`):
   - Hand-off cards have `handoff = 1`, one person in `assignee_ids`, `from_user_id` / `from_card_id` (who handed it over) and `instruction`. New cards use `job_sort = 0`, `step = max + 1`.
@@ -197,7 +198,7 @@ test/                  shared/ (pure), worker/ (vitest-pool-workers + fakes), we
    5. Have a fresh reviewer check the whole branch, and fix what it finds that matters.
    6. Ask "¿Hago merge a main y publico?"
 3. **Verification before saying "done":**
-   - `npx vitest run` passes (today 661 tests).
+   - `npx vitest run` passes (today 687 tests).
    - `npm run typecheck` is clean.
    - For UI changes, check the page in the local preview, including phone width 375 px: no horizontal scroll.
 4. **Commit messages:**
