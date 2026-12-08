@@ -336,7 +336,6 @@ Everything below is live and pushed to `main`:
      2. Run `powershell -ExecutionPolicy Bypass -File scripts/set-google-secrets.ps1`.
      3. Check **Sync now** in Admin.
      4. Disable the old secret.
-4. **Laminate Roll list.** The material list is provisional; replace `data/catalogs/laminate-materials.json` when the owner sends the final one.
 
 ### Pending: technical (do only when the owner asks)
 
