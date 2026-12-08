@@ -8,7 +8,7 @@ import { ServiceError } from "../dockets/errors";
 import type { Env } from "../env";
 import { canAct } from "./actions";
 import { toCardDTOs } from "./dto";
-import { PRODUCTION_COLUMNS_VERSION } from "./sheetSync";
+import { holderName, PRODUCTION_COLUMNS_VERSION } from "./sheetSync";
 import type { CardRow } from "./service";
 
 /** Cards of live dockets only: not in the Trash and not cancelled. */
@@ -49,12 +49,19 @@ export async function myCardsSummary(env: Env, user: SessionUser): Promise<MyCar
     .bind(user.id)
     .first<{ fresh: number | null; open: number | null; done: number | null }>();
   const newTasks = tasks?.fresh ?? 0;
+  // Cards a manager reassigned or took back from me: they ring like a new card until Got it.
+  const { results: notices } = await env.DB.prepare(
+    "SELECT id, work_order AS workOrder, text, at FROM card_notices WHERE user_id = ? AND seen_at IS NULL ORDER BY id",
+  )
+    .bind(user.id)
+    .all<{ id: number; workOrder: string; text: string; at: string }>();
   return {
-    newCount: (counts?.fresh ?? 0) + newTasks,
+    newCount: (counts?.fresh ?? 0) + newTasks + notices.length,
     activeCount: (counts?.active ?? 0) + (tasks?.open ?? 0),
     soundOn: u?.sound_on !== 0,
     newTasks,
     doneTasks: tasks?.done ?? 0,
+    notices,
   };
 }
 
@@ -174,6 +181,12 @@ function describe(action: string, roleId: string, d: Record<string, unknown>, na
       return "Docket closed";
     case "restored":
       return "Restored";
+    case "reassigned": {
+      const to = d.toTeam !== undefined ? String(d.toTeam) : name(d.toUser);
+      return `Reassigned to ${to}${d.note ? ` · ${String(d.note)}` : ""}`;
+    }
+    case "taken_back":
+      return `Taken back from ${holderName(d, names)}`;
     case "completed":
       return "Docket completed";
     case "removed":

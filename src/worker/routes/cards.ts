@@ -7,10 +7,11 @@ import { requireAuth, requireLevel } from "../auth/sessions";
 import { claimCard, saveCardFields } from "../cards/actions";
 import { closeDocket, continueTo, finishCard, restoreCard, sendBackCard } from "../cards/handoff";
 import { board, boardStamp, docketHistory, getCard, listMyCards, markSeen, myCardsSummary, setSound } from "../cards/read";
+import { listNowWith, reassignCard, sendMore, takeBackCard } from "../cards/nowWith";
 import { flushCardSheet, retryCardSheet, setupProductionColumns } from "../cards/sheetSync";
 import { ServiceError } from "../dockets/errors";
 
-type Body = { fields?: unknown; version?: unknown; toStep?: unknown; reason?: unknown; to?: unknown };
+type Body = { fields?: unknown; version?: unknown; toStep?: unknown; reason?: unknown; to?: unknown; note?: unknown };
 
 export const cardRoutes = new Hono<AppEnv>();
 cardRoutes.use("/cards/*", requireAuth);
@@ -64,6 +65,23 @@ cardRoutes.get("/production-board", requireAuth, managers, async (c) => {
 // Registered before virtualDocketRoutes so it never falls into /virtual-dockets/:wo.
 cardRoutes.get("/virtual-dockets/:wo/history", requireAuth, managers, async (c) => c.json(await docketHistory(c.env, c.req.param("wo"))));
 
+// Edit Docket "Now with" (managers): who has the docket, and Send to someone else.
+cardRoutes.get("/virtual-dockets/:wo/now-with", requireAuth, async (c) => c.json(await listNowWith(c.env, c.get("user"), c.req.param("wo"))));
+cardRoutes.post("/virtual-dockets/:wo/send", requireAuth, async (c) => {
+  const wo = c.req.param("wo");
+  const out = await sendMore(c.env, c.get("user"), wo, (await body(c)).to);
+  c.executionCtx.waitUntil(flushCardSheet(c.env, wo));
+  return c.json(out);
+});
+
+// Whoever lost a card to a reassign or a take back pressed Got it.
+cardRoutes.post("/card-notices/seen", requireAuth, async (c) => {
+  await c.env.DB.prepare("UPDATE card_notices SET seen_at = ? WHERE user_id = ? AND seen_at IS NULL")
+    .bind(new Date().toISOString(), c.get("user").id)
+    .run();
+  return c.json({ ok: true });
+});
+
 cardRoutes.post("/admin/production-columns", requireAuth, requireLevel("admin"), async (c) => {
   const b = await c.req.json<{ confirm?: unknown }>().catch(() => ({}) as { confirm?: unknown });
   if (b.confirm !== "SET UP") return c.json({ error: "Type SET UP to confirm" }, 400);
@@ -98,6 +116,12 @@ cardRoutes.post("/cards/:id/proof-sent", async (c) => reply(c, await finishCard(
 cardRoutes.post("/cards/:id/sample-sent", async (c) => reply(c, await finishCard(c.env, c.get("user"), cardId(c), "sample", (await body(c)).version)));
 cardRoutes.post("/cards/:id/close", async (c) => reply(c, await closeDocket(c.env, c.get("user"), cardId(c), (await body(c)).version)));
 cardRoutes.post("/cards/:id/restore", async (c) => reply(c, await restoreCard(c.env, c.get("user"), cardId(c))));
+
+cardRoutes.post("/cards/:id/reassign", async (c) => {
+  const b = await body(c);
+  return reply(c, await reassignCard(c.env, c.get("user"), cardId(c), b.to, b.note, b.version));
+});
+cardRoutes.post("/cards/:id/take-back", async (c) => reply(c, await takeBackCard(c.env, c.get("user"), cardId(c), (await body(c)).version)));
 
 cardRoutes.post("/cards/:id/send-back", async (c) => {
   const b = await body(c);

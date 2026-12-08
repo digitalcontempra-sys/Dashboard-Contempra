@@ -99,6 +99,7 @@ export async function toCardDTOs(db: D1Database, userId: number, rows: CardRow[]
       instruction: r.instruction,
       from: r.from_user_id ? { id: r.from_user_id, name: names.get(r.from_user_id) ?? "Someone" } : null,
       stage: r.stage,
+      withdrawn: Boolean(r.withdrawn_at),
       approval: r.stage ? null : approvalKind(r.role_id),
       header: {
         customer: h?.customer ?? null,

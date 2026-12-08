@@ -81,3 +81,22 @@ export function parseTargets(raw: unknown, people: Person[], teams: Team[] = [])
 
 /** A person's own areas (Sub Contract is an area people are sent work in, not one they belong to). */
 export const homeAreas = (roles: string[]) => roles.filter((r) => r !== SUBCONTRACT_ROLE);
+
+/** A person can hold a card of this area: one of their areas, or General for people without an area of their own. */
+export const canWorkIn = (roles: string[], roleId: string) => (roleId === GENERAL_ROLE ? homeAreas(roles).length === 0 : roles.includes(roleId));
+
+/**
+ * Who an active card can be reassigned to: people and teams of its same area, without whoever has
+ * it now (a team card can still go to one of its members).
+ */
+export function reassignChoices(
+  people: { id: number; roles: string[] }[],
+  teams: { id: number; roleId: string }[],
+  card: { roleId: string; assigneeIds: number[]; teamId: number | null },
+): { people: number[]; teams: number[] } {
+  const sole = card.teamId === null && card.assigneeIds.length === 1 ? card.assigneeIds[0] : null;
+  return {
+    people: people.filter((p) => p.id !== sole && canWorkIn(p.roles, card.roleId)).map((p) => p.id),
+    teams: teams.filter((t) => t.id !== card.teamId && t.roleId === card.roleId).map((t) => t.id),
+  };
+}

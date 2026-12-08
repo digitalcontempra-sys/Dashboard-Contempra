@@ -185,6 +185,8 @@ export type CardDTO = {
   from: { id: number; name: string } | null;
   /** Set on the creator's card: why the docket came back. */
   stage: import("./handoff").CardStage | null;
+  /** A manager took the card back (it is done, marked Taken back). */
+  withdrawn?: boolean;
   /** Which approval this card can ask for (Proof sent / Sample sent). */
   approval: "proof" | "sample" | null;
   header: {
@@ -202,7 +204,30 @@ export type CardDTO = {
 export type CardEventDTO = { at: string; area: string; user: string | null; action: string; detail: string };
 
 /** newCount includes newTasks (they ring); doneTasks are the sender's soft alerts (no chime). */
-export type MyCardsSummary = { newCount: number; activeCount: number; soundOn: boolean; newTasks?: number; doneTasks?: number };
+export type MyCardsSummary = {
+  newCount: number;
+  activeCount: number;
+  soundOn: boolean;
+  newTasks?: number;
+  doneTasks?: number;
+  /** A manager reassigned or took back one of my cards (counted in newCount until Got it). */
+  notices?: CardNoticeDTO[];
+};
+
+export type CardNoticeDTO = { id: number; workOrder: string; text: string; at: string };
+
+/** Edit Docket "Now with": the docket's active hand-off cards, without the creator's card. */
+export type NowWithCardDTO = {
+  id: number;
+  version: number;
+  roleId: string;
+  /** Whoever pressed I'm on it, else the team, else the people (same as sheet K). */
+  holder: string;
+  state: "In progress" | "Starting" | "Returned";
+  teamId: number | null;
+  assigneeIds: number[];
+};
+export type NowWithDTO = { cards: NowWithCardDTO[] };
 
 export type TaskCardDTO = {
   id: number;

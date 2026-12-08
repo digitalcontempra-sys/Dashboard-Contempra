@@ -280,9 +280,12 @@ export function areaCellText(
     roleId: string;
     /** Installer crew of a card nobody has started yet ("Team B"). */
     teamName?: string | null;
+    /** A manager took the card back. */
+    withdrawn?: boolean;
   } | null,
 ): string {
   if (!c) return "—";
+  if (c.withdrawn) return "Taken back";
   if (c.status === "waiting") return "Pending";
   if (c.status === "active") {
     if (c.returnedReason) return `Returned · ${c.returnedReason}`;

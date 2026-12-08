@@ -116,7 +116,7 @@ export async function startHandoff(db: D1Database, wo: string, actorId: number, 
 const DONE_SQL = "status = 'done', done_by = ?, done_at = ?, claimed_by = NULL, returned_reason = NULL, returned_by = NULL, updated_at = ?";
 
 /** Who the docket returns to: whoever created it (or, for a docket born in the sheet, first saved it). */
-async function creatorOf(db: D1Database, wo: string): Promise<number> {
+export async function creatorOf(db: D1Database, wo: string): Promise<number> {
   const v = await db
     .prepare("SELECT created_by, updated_by FROM virtual_dockets WHERE work_order = ?")
     .bind(wo)
@@ -126,7 +126,7 @@ async function creatorOf(db: D1Database, wo: string): Promise<number> {
   return id;
 }
 
-const creatorCard = (db: D1Database, wo: string) =>
+export const creatorCard = (db: D1Database, wo: string) =>
   db.prepare("SELECT * FROM cards WHERE work_order = ? AND stage IS NOT NULL LIMIT 1").bind(wo).first<CardRow>();
 
 /** Cards still waiting in an old fixed route are dropped once the docket moves by hand-off. */
@@ -166,7 +166,7 @@ async function insertCreatorCard(
  * The docket comes back to its creator, in their one card (created the first time). A waiting
  * approval is not hidden by a branch that only finished.
  */
-async function returnToCreator(db: D1Database, wo: string, stage: CardStage, from: { userId: number; cardId: number }, now: string): Promise<void> {
+export async function returnToCreator(db: D1Database, wo: string, stage: CardStage, from: { userId: number; cardId: number }, now: string): Promise<void> {
   const creatorId = await creatorOf(db, wo);
   const existing = await creatorCard(db, wo);
   let id: number;
@@ -313,7 +313,7 @@ export async function restoreCard(env: Env, user: SessionUser, id: number): Prom
   const r = await db
     .prepare(
       `UPDATE cards SET status = 'active', done_by = NULL, done_at = NULL, claimed_by = NULL, returned_reason = NULL, returned_by = NULL,
-         stage = CASE WHEN stage IS NULL THEN NULL ELSE 'ready_to_close' END, activated_at = ?, version = version + 1, updated_at = ?
+         withdrawn_at = NULL, withdrawn_by = NULL, stage = CASE WHEN stage IS NULL THEN NULL ELSE 'ready_to_close' END, activated_at = ?, version = version + 1, updated_at = ?
        WHERE id = ? AND status = 'done'`,
     )
     .bind(now, now, id)

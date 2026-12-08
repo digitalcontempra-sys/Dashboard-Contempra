@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AREA_LABEL, ROLE_LABEL } from "../../src/shared/cards";
-import { approvalKind, GENERAL_ROLE, parseTargets, STAGE_STATUS } from "../../src/shared/handoff";
+import { approvalKind, canWorkIn, GENERAL_ROLE, parseTargets, reassignChoices, STAGE_STATUS } from "../../src/shared/handoff";
 
 const people = [
   { id: 1, name: "Ira Doe", roles: ["designer", "printer_roll"] },
@@ -72,5 +72,31 @@ describe("parseTargets", () => {
 
   it("caps the note at 300 characters", () => {
     expect(parseTargets([{ userId: 2, instruction: "x".repeat(400) }], people)[0].instruction).toHaveLength(300);
+  });
+});
+
+describe("reassign rules", () => {
+  it("canWorkIn: a person works in their areas; General is for people without an area of their own", () => {
+    expect(canWorkIn(["designer", "printer_roll"], "designer")).toBe(true);
+    expect(canWorkIn(["printer_fb"], "designer")).toBe(false);
+    expect(canWorkIn([], GENERAL_ROLE)).toBe(true);
+    expect(canWorkIn(["subcontract"], GENERAL_ROLE)).toBe(true);
+    expect(canWorkIn(["designer"], GENERAL_ROLE)).toBe(false);
+  });
+
+  it("reassignChoices: people and teams of the same area, without whoever has the card now", () => {
+    const staff = [
+      { id: 1, roles: ["installer"] },
+      { id: 2, roles: ["installer", "measure"] },
+      { id: 3, roles: ["designer"] },
+    ];
+    const teams = [
+      { id: 7, roleId: "installer" },
+      { id: 8, roleId: "installer" },
+      { id: 9, roleId: "measure" },
+    ];
+    expect(reassignChoices(staff, teams, { roleId: "installer", assigneeIds: [1], teamId: null })).toEqual({ people: [2], teams: [7, 8] });
+    expect(reassignChoices(staff, teams, { roleId: "installer", assigneeIds: [1, 2], teamId: 7 })).toEqual({ people: [1, 2], teams: [8] });
+    expect(reassignChoices(staff, teams, { roleId: "designer", assigneeIds: [3], teamId: null })).toEqual({ people: [], teams: [] });
   });
 });

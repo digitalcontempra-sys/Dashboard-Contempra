@@ -28,6 +28,9 @@ export type CardRow = {
   handoff: number;
   /** Team the card was sent to (all its members are in assignee_ids). */
   team_id: number | null;
+  /** Taken back by a manager (the card is done). */
+  withdrawn_at?: string | null;
+  withdrawn_by?: number | null;
 };
 
 export async function loadCards(db: D1Database, wo: string): Promise<CardRow[]> {
