@@ -60,6 +60,24 @@ describe("docket PDF", () => {
     expect(g.sheet.rowOf("91488")?.[15]).toBe(s?.drive_link);
   });
 
+  it("ignores a PDF rendered from an older docket version (a cached copy never replaces a newer one)", async () => {
+    await env.DB.prepare("UPDATE virtual_dockets SET version = 3 WHERE work_order = '91488'").run();
+    const old = await SELF.fetch(`${BASE}/api/virtual-dockets/91488/pdf?version=2`, {
+      method: "PUT",
+      headers: { cookie: manager, "content-type": "application/pdf" },
+      body: PDF,
+    });
+    expect(old.status).toBe(409);
+    expect(await state("91488")).toMatchObject({ pdf_key: null });
+    const fresh = await SELF.fetch(`${BASE}/api/virtual-dockets/91488/pdf?version=3`, {
+      method: "PUT",
+      headers: { cookie: manager, "content-type": "application/pdf" },
+      body: PDF,
+    });
+    expect(fresh.status).toBe(200);
+    await settled("91488");
+  });
+
   it("retries a failed Drive copy", async () => {
     g.drive.failNext();
     await putPdf("91488", PDF);

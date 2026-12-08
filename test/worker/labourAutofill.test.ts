@@ -148,6 +148,24 @@ describe("labour autofill on a production move", () => {
     expect((await docket(wo)).pdf.stored).toBe(false);
   });
 
+  it("Approved → Continue on the creator's card fills nothing", async () => {
+    const ira = await t.staffWith("ira", "designer");
+    await t.staffWith("seb");
+    const d = await handDocket(t.manager, [{ userId: t.ids.ira, roleId: "designer", instruction: "Proof" }]);
+    await move(await cardOf(d.workOrder, t.ids.ira), "proof-sent", ira);
+    const creator = await cardOf(d.workOrder, t.ids.mgr, { creator: true });
+    expect(creator.stage).toBe("waiting_design");
+    expect((await move(creator, "continue", t.manager, { to: [{ userId: t.ids.seb, instruction: "Print" }] })).status).toBe(200);
+    expect(names(await labour(d.workOrder)).filter(Boolean)).toEqual(["ira"]);
+  });
+
+  it("a labour problem never blocks the move", async () => {
+    const { wo } = await toIra();
+    await env.DB.prepare("UPDATE virtual_dockets SET labour_fills = 'not json' WHERE work_order = ?").bind(wo).run();
+    expect((await move(await cardOf(wo, t.ids.ira), "done", t.manager)).status).toBe(200);
+    expect((await cardOf(wo, t.ids.mgr, { creator: true })).stage).toBe("ready_to_close");
+  });
+
   it("a docket without a virtual docket (born in the sheet) gets nothing", async () => {
     const plan = await planLabourFill(env.DB, { work_order: "91487", stage: null, claimed_by: null, role_id: "general", fields_json: "{}" }, t.ids.mgr, new Date());
     expect(plan).toBeNull();
@@ -176,6 +194,26 @@ describe("Edit Docket save vs. labour autofill", () => {
     await move(await cardOf(wo, t.ids.ira), "done", t.manager);
     const res = await put(`/api/virtual-dockets/${wo}`, t.manager, { form: { ...opened.form, body: "B" }, version: opened.version });
     expect(res.status).toBe(409);
+  });
+
+  it("a fill landing while the save writes the sheet is kept too", async () => {
+    const { wo } = await toIra();
+    const opened = await docket(wo);
+    const updateCells = t.g.sheet.updateCells.bind(t.g.sheet);
+    let once = false;
+    t.g.sheet.updateCells = async (...args: Parameters<typeof updateCells>) => {
+      if (!once) {
+        once = true;
+        expect((await move(await cardOf(wo, t.ids.ira), "done", t.manager)).status).toBe(200);
+      }
+      return updateCells(...args);
+    };
+    const res = await put(`/api/virtual-dockets/${wo}`, t.manager, { form: { ...opened.form, body: "Mid-save" }, version: opened.version });
+    expect(res.status).toBe(200);
+    const after = await docket(wo);
+    expect(after.form.body).toBe("Mid-save");
+    expect(after.form.labour[0].name).toBe("mgr");
+    expect(after.version).toBe(opened.version + 2);
   });
 
   it("the DTO lists the recent fills for the editor", async () => {

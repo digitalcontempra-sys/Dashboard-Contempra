@@ -50,7 +50,8 @@ export function mergeLabourFills(labour: LabourRow[], baseVersion: number, curre
   const out = labour.map((r) => ({ ...r }));
   for (let v = baseVersion + 1; v <= currentVersion; v++) {
     const f = byVersion.get(v)!;
-    if (out.some((r) => same(r, f.row))) continue;
+    // Already in its own row (typed the same, or merged before). Two identical fills both count.
+    if (same(out[f.index], f.row)) continue;
     const at = isEmptyLabourRow(out[f.index]) && f.index < LABOUR_ROWS ? f.index : nextEmptyLabourRow(out);
     if (at < 0) continue;
     while (out.length <= at) out.push({ name: "", work: "", hrs: "", date: "" });

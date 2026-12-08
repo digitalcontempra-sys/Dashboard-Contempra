@@ -13,7 +13,10 @@ export type LabourPlan = { wo: string; row: LabourRow; full: boolean; write: D1P
 type VirtualLabour = { form_json: string; version: number; labour_fills: string };
 
 const readVirtual = (db: D1Database, wo: string) =>
-  db.prepare("SELECT form_json, version, labour_fills FROM virtual_dockets WHERE work_order = ?").bind(wo).first<VirtualLabour>();
+  db
+    .prepare("SELECT form_json, version, labour_fills FROM virtual_dockets WHERE work_order = ? AND state = 'saved' AND deleted_at IS NULL")
+    .bind(wo)
+    .first<VirtualLabour>();
 
 /** The guarded write of `row` into the first empty row, or null when the table is full. */
 function writeStmt(db: D1Database, wo: string, v: VirtualLabour, row: LabourRow): D1PreparedStatement | null {
@@ -43,18 +46,23 @@ export async function planLabourFill(
   now: Date,
 ): Promise<LabourPlan | null> {
   if (card.stage !== null) return null;
-  const v = await readVirtual(db, card.work_order);
-  if (!v) return null;
-  // Whoever pressed I'm on it (on a team card, the member who took it); else whoever moved it.
-  const who = await db.prepare("SELECT full_name FROM users WHERE id = ?").bind(card.claimed_by ?? actorId).first<{ full_name: string }>();
-  const row: LabourRow = {
-    name: firstName(who?.full_name ?? ""),
-    work: labourWork(card.role_id, JSON.parse(card.fields_json) as Record<string, unknown>),
-    hrs: "",
-    date: todayInBusinessTz(now),
-  };
-  const write = writeStmt(db, card.work_order, v, row);
-  return { wo: card.work_order, row, full: write === null, write };
+  try {
+    const v = await readVirtual(db, card.work_order);
+    if (!v) return null;
+    // Whoever pressed I'm on it (on a team card, the member who took it); else whoever moved it.
+    const who = await db.prepare("SELECT full_name FROM users WHERE id = ?").bind(card.claimed_by ?? actorId).first<{ full_name: string }>();
+    const row: LabourRow = {
+      name: firstName(who?.full_name ?? ""),
+      work: labourWork(card.role_id, JSON.parse(card.fields_json) as Record<string, unknown>),
+      hrs: "",
+      date: todayInBusinessTz(now),
+    };
+    const write = writeStmt(db, card.work_order, v, row);
+    return { wo: card.work_order, row, full: write === null, write };
+  } catch {
+    // The LABOUR row is a convenience: a bad stored form never blocks the move itself.
+    return null;
+  }
 }
 
 /** Extra History detail for the move: a full table is noted on the card. */
@@ -65,11 +73,26 @@ export const labourDetail = (plan: LabourPlan | null) => (plan?.full ? { labourF
  * plan and the batch (version guard), the row is written again on its own (never over a written row).
  */
 export async function batchWithLabour(db: D1Database, stmts: D1PreparedStatement[], plan: LabourPlan | null): Promise<void> {
-  const results = await db.batch(plan?.write ? [...stmts, plan.write] : stmts);
-  if (!plan?.write || results[results.length - 1].meta.changes > 0) return;
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const v = await readVirtual(db, plan.wo);
-    const write = v && writeStmt(db, plan.wo, v, plan.row);
-    if (!write || (await write.run()).meta.changes > 0) return;
+  if (!plan?.write) {
+    await db.batch(stmts);
+    return;
+  }
+  let results: D1Result[];
+  try {
+    results = await db.batch([...stmts, plan.write]);
+  } catch {
+    // The labour write failed (e.g. a malformed stored form): the move goes through without it.
+    await db.batch(stmts);
+    return;
+  }
+  if (results[results.length - 1].meta.changes > 0) return;
+  try {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const v = await readVirtual(db, plan.wo);
+      const write = v && writeStmt(db, plan.wo, v, plan.row);
+      if (!write || (await write.run()).meta.changes > 0) return;
+    }
+  } catch {
+    /* the move is already saved; the row is best effort */
   }
 }

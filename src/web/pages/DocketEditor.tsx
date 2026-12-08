@@ -211,7 +211,9 @@ export function DocketEditor() {
               if (merged && current) {
                 setForm({ ...restored, labour: merged });
                 setVersion(current.version);
-                setNotice("Labour rows added by production since this draft were kept.");
+                setNotice(
+                  JSON.stringify(merged) !== JSON.stringify(restored.labour) ? "Labour rows added by production since this draft were kept." : null,
+                );
               } else {
                 setForm(restored);
                 // Keep the version the draft was written against, so a stale draft still gets the conflict warning.

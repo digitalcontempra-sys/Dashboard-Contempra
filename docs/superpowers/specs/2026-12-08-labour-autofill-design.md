@@ -37,9 +37,14 @@ En papel, quien termina su parte escribe en la tabla LABOUR del docket su nombre
 
 - El PDF guardado en R2 ya se considera viejo cuando `pdf_version != version` (`pdf.stored = false`); subir `version` basta para marcarlo.
 - Hoy, con PDF viejo, `Download PDF` / `View PDF` de un editor renderiza uno nuevo pero no lo sube. Cambio: además lo sube en segundo plano (`afterDocketSaved`, que también actualiza la copia de Drive). El editor ya regenera al abrir un docket sin PDF vigente.
+- `PUT /api/virtual-dockets/:wo/pdf?version=N` con N distinto de la versión actual → 409 `This PDF is out of date.` (una copia en caché nunca reemplaza una más nueva).
 - Staff: sin cambios (PDF fresco sin precios; labour no tiene precios).
 
 ## Decisiones
+
+- Un fallo del llenado (formulario guardado mal formado) nunca bloquea el movimiento: se hace sin la fila.
+- Dos llenados idénticos (misma persona, área y día) cuentan como dos filas.
+- Edit Docket escribe el formulario (guardado por versión) antes de las rutas viejas (`jobs`).
 
 - Merge en servidor (sirve para editor abierto y para borradores viejos de antes de este cambio) + merge en cliente al restaurar (el usuario ve las filas antes de guardar). Una sola regla pura en `src/shared/labour.ts`.
 - Nombre = primer token de `full_name`.

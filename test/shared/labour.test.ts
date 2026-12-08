@@ -59,6 +59,14 @@ describe("mergeLabourFills", () => {
     expect(r?.map((x) => x.name)).toEqual(["Ira", "Mike", "", "", "", "", "", ""]);
   });
 
+  it("two identical fills (same person, same area, same day) both survive", () => {
+    const r = mergeLabourFills(rows(), 3, 5, [fill(4, 0, "Ira"), fill(5, 1, "Ira")]);
+    expect(r?.map((x) => x.name).slice(0, 3)).toEqual(["Ira", "Ira", ""]);
+    // An editor that already had the first fill only adds the second.
+    const had = rows({ name: "Ira", work: "Printer Roll", date: "2026-12-08" });
+    expect(mergeLabourFills(had, 4, 5, [fill(4, 0, "Ira"), fill(5, 1, "Ira")])?.map((x) => x.name).slice(0, 3)).toEqual(["Ira", "Ira", ""]);
+  });
+
   it("never overwrites a hand-written row: the fill goes to the next empty one", () => {
     const mine = rows({ name: "Ann" }, { name: "Bob" });
     const r = mergeLabourFills(mine, 3, 4, [fill(4, 0, "Ira")]);

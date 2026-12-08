@@ -226,6 +226,22 @@ describe("drafts and leaving", () => {
     });
   });
 
+  it("no notice when the restored draft already had the filled rows", async () => {
+    const row = { name: "Ira", work: "Printer Roll", hrs: "", date: "2026-12-08" };
+    const draftForm = { ...emptyForm("2026-11-05", "x"), forName: "Old Draft" };
+    draftForm.labour[0] = row;
+    localStorage.setItem("docket-draft:91488", JSON.stringify({ form: draftForm, jobs: [], version: 4, savedAt: Date.now() }));
+    mockApi({
+      ...lists,
+      "GET /api/auth/me": () => managerUser,
+      "GET /api/virtual-dockets/91488": () => ({ ...saved(draftForm), version: 5, labourFills: [{ version: 5, index: 0, row }] }),
+    });
+    renderApp("/dockets/91488");
+    await userEvent.click(await screen.findByRole("button", { name: "Restore" }));
+    expect(screen.getByLabelText("NAME 1")).toHaveValue("Ira");
+    expect(screen.queryByText("Labour rows added by production since this draft were kept.")).toBeNull();
+  });
+
   it("asks before leaving with unsaved changes", async () => {
     mockApi({ ...lists, "GET /api/auth/me": () => managerUser });
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);

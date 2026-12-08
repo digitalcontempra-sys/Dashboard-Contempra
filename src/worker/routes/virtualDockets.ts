@@ -67,13 +67,15 @@ virtualDocketRoutes.get("/trash", async (c) => c.json(await listTrash(c.env)));
 
 virtualDocketRoutes.put("/virtual-dockets/:wo/pdf", editors, async (c) => {
   const wo = c.req.param("wo");
-  const exists = await c.env.DB.prepare("SELECT 1 FROM virtual_dockets WHERE work_order = ? AND state = 'saved'").bind(wo).first();
+  const exists = await c.env.DB.prepare("SELECT version FROM virtual_dockets WHERE work_order = ? AND state = 'saved'").bind(wo).first<{ version: number }>();
   if (!exists) return c.json({ error: "Work order not found" }, 404);
+  const version = Number(c.req.query("version"));
+  // A copy rendered from an older version (a cached docket, or labour filled since) never replaces a newer one.
+  if (Number.isInteger(version) && version > 0 && version !== exists.version) return c.json({ error: "This PDF is out of date." }, 409);
   const declared = Number(c.req.header("content-length") ?? 0);
   if (declared > MAX_PDF_BYTES) return c.json({ error: "PDF is too large (max 5 MB)" }, 413);
   const bytes = await c.req.arrayBuffer();
   if (bytes.byteLength > MAX_PDF_BYTES) return c.json({ error: "PDF is too large (max 5 MB)" }, 413);
-  const version = Number(c.req.query("version"));
   await storeDocketPdf(c.env, wo, bytes, Number.isInteger(version) && version > 0 ? version : null);
   c.executionCtx.waitUntil(syncDocketPdfToDrive(c.env, wo));
   return c.json({ ok: true });

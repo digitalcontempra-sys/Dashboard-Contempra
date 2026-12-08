@@ -349,8 +349,8 @@ export async function updateDocket(
            WHERE virtual_dockets.version = ?7`,
         )
         .bind(wo, JSON.stringify(form), current + 1, actor.id, now, flag, current);
-    const [written] = await db.batch([upsert(), ...(jobs ? jobStatements(db, wo, jobs) : [])]);
-    for (let attempt = 0, changes = written.meta.changes; changes === 0; attempt++) {
+    // The form first: route changes are written only once the save is sure to go through.
+    for (let attempt = 0, changes = (await upsert().run()).meta.changes; changes === 0; attempt++) {
       const fresh = await loadVirtual(db, wo);
       const again = fresh && attempt < 3 ? mergeLabourFills(form.labour ?? [], current, fresh.version, fillsOf(fresh)) : null;
       if (!again) throw new ServiceError(409, "This docket was changed by someone else. Reload to see the latest version.");
@@ -358,6 +358,7 @@ export async function updateDocket(
       current = fresh!.version;
       changes = (await upsert().run()).meta.changes;
     }
+    if (jobs) await db.batch(jobStatements(db, wo, jobs));
     if (jobs) await reconcileCards(db, wo, jobs, actor.id, now);
     if (targets) await startHandoff(db, wo, actor.id, targets, now);
     if (newOrder) await queueCardSheet(db, wo);
