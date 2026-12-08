@@ -38,7 +38,9 @@ export function DocketHistory({ workOrder }: { workOrder: string }) {
 }
 
 const STEP_STATUS = (c: CardDTO) =>
-  c.status === "done"
+  c.withdrawn
+    ? "Taken back"
+    : c.status === "done"
     ? "Done ✓"
     : c.status === "waiting"
       ? c.handoff
@@ -108,7 +110,7 @@ export function DocketProduction({ workOrder }: { workOrder: string }) {
                     <AreaChip roleId={c.roleId} size="md" />
                     {who(c) && <span className="truncate text-[13px] font-semibold text-text-2">{who(c)}</span>}
                   </span>
-                  <span className={`text-xs font-bold ${c.returned ? "text-danger" : c.status === "done" ? "text-ok" : "text-text-2"}`}>
+                  <span className={`text-xs font-bold ${c.returned ? "text-danger" : c.status === "done" && !c.withdrawn ? "text-ok" : "text-text-2"}`}>
                     {STEP_STATUS(c)}
                   </span>
                   {user?.accessLevel === "admin" && c.status === "done" && (

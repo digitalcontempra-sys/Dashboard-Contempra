@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { BoardDTO, CardEventDTO } from "../../src/shared/types";
+import type { BoardDTO, CardDTO, CardEventDTO } from "../../src/shared/types";
 import { AppRoutes } from "../../src/web/App";
 import { DocketDetail } from "../../src/web/components/DocketDetail";
 import { Providers } from "../../src/web/providers";
@@ -263,7 +263,7 @@ const history: CardEventDTO[] = [
   { at: "2026-11-09T21:00:00Z", area: "Laminate", user: "Erin", action: "sent_back", detail: "Sent back to Design · Cut file missing" },
 ];
 
-function showDetail(user: object, d: object = detail) {
+function showDetail(user: object, d: object = detail, card: Partial<CardDTO> = {}) {
   const api = mockApi({
     "GET /api/auth/me": () => user,
     "GET /api/dockets/91488": () => d,
@@ -273,7 +273,7 @@ function showDetail(user: object, d: object = detail) {
     "GET /api/assignees": () => [{ id: 5, fullName: "Erin Lee", roles: ["printer_roll"] }],
     "GET /api/production-board": () =>
       board({
-        columns: [{ roleId: "printer_roll", area: "Print Roll", cards: [{ ...makeCard({ roleId: "printer_roll", status: "done", assigneeIds: [5] }), noMembers: false }] }],
+        columns: [{ roleId: "printer_roll", area: "Print Roll", cards: [{ ...makeCard({ roleId: "printer_roll", status: "done", assigneeIds: [5], ...card }), noMembers: false }] }],
       }),
   });
   render(
@@ -339,6 +339,13 @@ describe("Docket detail tabs", () => {
     expect(calls.find((c) => c.url.pathname === "/api/production-board")!.url.searchParams.get("wo")).toBe("91488");
     expect(await screen.findByRole("link", { name: "Photos (2)" })).toHaveAttribute("href", "https://drive.google.com/drive/folders/p");
     expect(screen.queryByRole("button", { name: /Restore/ })).toBeNull();
+  });
+
+  it("a card a manager took back says Taken back", async () => {
+    showDetail(managerUser, detail, { withdrawn: true });
+    await userEvent.click(await screen.findByRole("tab", { name: "Production" }));
+    expect(await screen.findByText("Taken back")).toBeInTheDocument();
+    expect(screen.queryByText("Done ✓")).toBeNull();
   });
 
   it("an admin restores a finished card", async () => {

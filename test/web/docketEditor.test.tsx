@@ -84,11 +84,18 @@ describe("New Docket", () => {
   });
 
   it("a docket already in production is not handed over again from the editor", async () => {
-    mockApi({ ...lists, "GET /api/auth/me": () => managerUser, "GET /api/virtual-dockets/91488": () => saved(emptyForm("2026-11-05", "x")) });
+    mockApi({
+      ...lists,
+      "GET /api/auth/me": () => managerUser,
+      "GET /api/virtual-dockets/91488": () => saved(emptyForm("2026-11-05", "x")),
+      "GET /api/virtual-dockets/91488/now-with": () => ({ cards: [] }),
+    });
     renderApp("/dockets/91488");
     expect(await screen.findByLabelText("Job details")).toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Person 1" })).toBeNull();
-    expect(screen.getByText("In production: it moves from card to card.")).toBeInTheDocument();
+    // It shows who has it now instead (Now with), with Send to someone else.
+    expect(await screen.findByText("Nobody has it right now.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Send to someone else" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Save as New Order" })).toBeNull();
   });
 

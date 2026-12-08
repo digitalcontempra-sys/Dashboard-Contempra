@@ -11,6 +11,7 @@ import { DocketPaper } from "../docket/DocketPaper";
 import { draftKey, useDraft, type Draft } from "../docket/useDraft";
 import { afterDocketSaved } from "../docket/afterSave";
 import { DocketActions } from "../docket/DocketActions";
+import { NowWith } from "../docket/NowWith";
 
 const DEFAULT_JOBS: ProductionJob[] = [{ name: WHOLE_DOCKET, steps: [] }];
 
@@ -255,10 +256,10 @@ export function DocketEditor() {
                   disabled={saving}
                 />
               </>
+            ) : canEdit && !isNew && existing.data?.inProduction ? (
+              <NowWith workOrder={wo!} people={assignees.data ?? []} teams={teams.data ?? []} />
             ) : (
-              <p className="mt-1 text-sm text-text-2">
-                {canEdit ? "In production: it moves from card to card." : "Only managers send a docket to production."}
-              </p>
+              <p className="mt-1 text-sm text-text-2">{canEdit ? "In production: it moves from card to card." : "Only managers send a docket to production."}</p>
             )}
           </section>
         </div>

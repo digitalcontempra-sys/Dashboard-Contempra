@@ -187,3 +187,29 @@ describe("My Cards page", () => {
     expect(screen.getAllByRole("link", { name: "Production Board" }).length).toBeGreaterThan(0);
   });
 });
+
+describe("card notices", () => {
+  it("shows that a manager reassigned or took back my card until Got it", async () => {
+    let notices = [
+      { id: 1, workOrder: "91488", text: "#91488 was reassigned to Seb Ruiz", at: "2026-12-08T15:00:00Z" },
+      { id: 2, workOrder: "91490", text: "#91490 was taken back by Meinrad", at: "2026-12-08T15:05:00Z" },
+    ];
+    const { calls } = mockApi({
+      "GET /api/auth/me": () => staffUser,
+      "GET /api/my-cards": () => [],
+      "GET /api/task-cards": () => [],
+      "GET /api/my-cards/summary": () => ({ newCount: notices.length, activeCount: 0, soundOn: true, notices }),
+      "POST /api/card-notices/seen": () => {
+        notices = [];
+        return { ok: true };
+      },
+    });
+    renderApp("/my-cards");
+    const box = within(await screen.findByRole("region", { name: "Card changes" }));
+    expect(box.getByText("#91488 was reassigned to Seb Ruiz")).toBeInTheDocument();
+    expect(box.getByText("#91490 was taken back by Meinrad")).toBeInTheDocument();
+    await userEvent.click(box.getByRole("button", { name: "Got it" }));
+    expect(calls.some((c) => c.method === "POST" && c.url.pathname === "/api/card-notices/seen")).toBe(true);
+    await vi.waitFor(() => expect(screen.queryByRole("region", { name: "Card changes" })).toBeNull());
+  });
+});

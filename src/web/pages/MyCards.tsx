@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { CardNotices } from "../cards/CardNotices";
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ROLE_LABEL, ROLE_ORDER } from "../../shared/cards";
@@ -73,6 +74,7 @@ export function MyCards() {
     <>
       <PageHeader title="My Cards" actions={<NewTaskCardButton />} />
       <div className="px-4 md:px-6">
+        <CardNotices />
         <Tabs label="Show" items={SHOW} value={show} onChange={setShow} />
         {roles.length > 1 && (show === "all" || show === "docket") && (
           <Tabs
