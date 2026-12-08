@@ -1,10 +1,11 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { emptyForm, type DocketForm } from "../../shared/docketForm";
 import type { VirtualDocketDTO } from "../../shared/types";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { Icon } from "../components/Icon";
+import { afterDocketSaved } from "./afterSave";
 import { packedRows } from "./PackedAt";
 import { renderDocketPdf } from "./renderPdf";
 
@@ -87,6 +88,7 @@ function sections(stored: Partial<DocketForm>, sheet: VirtualDocketDTO["sheet"],
 export function ReadDocket({ workOrder, onClose }: { workOrder: string; onClose: () => void }) {
   const { user } = useAuth();
   const canEdit = user?.accessLevel === "admin" || user?.accessLevel === "manager";
+  const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -131,7 +133,10 @@ export function ReadDocket({ workOrder, onClose }: { workOrder: string; onClose:
       if (canEdit && d.pdf.stored) url = `/api/virtual-dockets/${encodeURIComponent(workOrder)}/pdf`;
       else {
         // Staff (or a docket without a stored PDF) get a fresh copy; Staff never see prices.
-        url = URL.createObjectURL(await renderDocketPdf(d.form, workOrder, canEdit));
+        const blob = await renderDocketPdf(d.form, workOrder, canEdit);
+        url = URL.createObjectURL(blob);
+        // A stale stored PDF (e.g. labour rows filled since) is replaced, so R2 and Drive catch up.
+        if (canEdit && d.source === "virtual") void afterDocketSaved(d, qc, blob);
         setTimeout(() => URL.revokeObjectURL(url), 60_000);
       }
       win.location.href = url;

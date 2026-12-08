@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { emptyForm, WHOLE_DOCKET, type DocketForm, type ProductionJob } from "../../shared/docketForm";
+import { mergeLabourFills } from "../../shared/labour";
 import { todayInBusinessTz } from "../../shared/rules";
 import type { AssigneeDTO, TeamDTO, VirtualDocketDTO } from "../../shared/types";
 import { api } from "../api";
@@ -35,6 +36,7 @@ export function DocketEditor() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const assignees = useQuery({
     queryKey: ["assignees"],
@@ -199,9 +201,22 @@ export function DocketEditor() {
             className="btn-ghost min-h-9"
             onClick={() => {
               // The draft never changes who the docket belongs to.
-              setForm({ ...draft.form, salesperson: form.salesperson });
-              // Keep the version the draft was written against, so a stale draft still gets the conflict warning.
-              if (typeof draft.version === "number") setVersion(draft.version);
+              const restored = { ...draft.form, salesperson: form.salesperson };
+              // Rows production filled after the draft are kept, and the draft moves to the current version.
+              const current = existing.data;
+              const merged =
+                current && typeof draft.version === "number" && draft.version !== current.version
+                  ? mergeLabourFills(restored.labour, draft.version, current.version, current.labourFills ?? [])
+                  : null;
+              if (merged && current) {
+                setForm({ ...restored, labour: merged });
+                setVersion(current.version);
+                setNotice("Labour rows added by production since this draft were kept.");
+              } else {
+                setForm(restored);
+                // Keep the version the draft was written against, so a stale draft still gets the conflict warning.
+                if (typeof draft.version === "number") setVersion(draft.version);
+              }
               setDirty(true);
               setDraft(null);
             }}
@@ -223,6 +238,12 @@ export function DocketEditor() {
       {needsInitials && (
         <p role="alert" className="mx-4 mt-4 rounded-2xl bg-warn-soft px-4 py-3 text-sm font-medium text-warn md:mx-6">
           Ask an admin to set your initials first.
+        </p>
+      )}
+
+      {notice && (
+        <p role="status" className="mx-4 mt-4 rounded-2xl bg-ok-soft px-4 py-3 text-sm font-medium text-ok md:mx-6">
+          {notice}
         </p>
       )}
 

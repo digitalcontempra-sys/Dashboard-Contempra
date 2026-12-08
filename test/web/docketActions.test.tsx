@@ -6,7 +6,7 @@ import { renderDocketPdf } from "../../src/web/docket/renderPdf";
 import { adminUser, managerUser, mockApi, staffUser } from "./mockApi";
 import { renderApp } from "./render";
 
-vi.mock("../../src/web/docket/renderPdf", () => ({ renderDocketPdf: vi.fn(async () => new Blob(["%PDF-1.7"])) }));
+vi.mock("../../src/web/docket/renderPdf", () => ({ renderDocketPdf: vi.fn(async () => new Blob(["%PDF-1.7"])), downloadBlob: vi.fn() }));
 
 beforeEach(() => {
   localStorage.clear();
@@ -77,6 +77,39 @@ describe("PDF after save", () => {
     });
     renderApp("/dockets/91488");
     await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+  });
+});
+
+describe("stale PDF (labour autofill)", () => {
+  it("a manager's Download PDF of a stale stored PDF downloads a fresh one and stores it for next time", async () => {
+    const { calls } = mockApi({
+      ...lists,
+      ...dashboard,
+      "GET /api/auth/me": () => managerUser,
+      "GET /api/virtual-dockets/91488": () => dto({ version: 3, pdf: { stored: false, driveLink: null, driveStatus: "done" } }),
+      "PUT /api/virtual-dockets/91488/pdf": () => ({ ok: true }),
+    });
+    renderApp("/dashboard");
+    await userEvent.click(await screen.findByText("Encore Lounge"));
+    const dialog = await screen.findByRole("dialog");
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Download PDF" })).toBeEnabled());
+    await userEvent.click(within(dialog).getByRole("button", { name: "Download PDF" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT" && c.url.pathname === "/api/virtual-dockets/91488/pdf")).toBe(true));
+    const put = calls.find((c) => c.method === "PUT" && c.url.pathname === "/api/virtual-dockets/91488/pdf")!;
+    expect(put.url.searchParams.get("version")).toBe("3");
+    expect(renderDocketPdf).toHaveBeenCalledTimes(1);
+  });
+
+  it("Staff never upload (their copy has no prices)", async () => {
+    const { calls } = mockApi({
+      ...lists,
+      "GET /api/auth/me": () => staffUser,
+      "GET /api/virtual-dockets/91488": () => dto({ pdf: { stored: false, driveLink: null, driveStatus: "none" } }),
+    });
+    renderApp("/dockets/91488");
+    await userEvent.click(await screen.findByRole("button", { name: "Download PDF" }));
+    await waitFor(() => expect(renderDocketPdf).toHaveBeenCalledWith(expect.anything(), "91488", false));
+    expect(calls.some((c) => c.method === "PUT")).toBe(false);
   });
 });
 

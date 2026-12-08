@@ -193,6 +193,39 @@ describe("drafts and leaving", () => {
     );
   });
 
+  it("restoring an old draft keeps the labour rows production added since, and saves on the current version", async () => {
+    const draftForm = { ...emptyForm("2026-11-05", "x"), forName: "Old Draft" };
+    draftForm.labour[0] = { name: "Bob", work: "Weld", hrs: "2", date: "" };
+    localStorage.setItem("docket-draft:91488", JSON.stringify({ form: draftForm, jobs: [], version: 3, savedAt: Date.now() }));
+    const fill = (version: number, index: number, name: string) => ({ version, index, row: { name, work: "Printer Roll", hrs: "", date: "2026-12-08" } });
+    const { calls } = mockApi({
+      ...lists,
+      "GET /api/auth/me": () => managerUser,
+      "GET /api/virtual-dockets/91488": () => ({
+        ...saved({ ...emptyForm("2026-11-05", "x"), forName: "Newer" }),
+        version: 5,
+        labourFills: [fill(4, 0, "Ira"), fill(5, 1, "Mike")],
+      }),
+      "PUT /api/virtual-dockets/91488": () => saved(draftForm),
+    });
+    renderApp("/dockets/91488");
+    await userEvent.click(await screen.findByRole("button", { name: "Restore" }));
+    expect(screen.getByLabelText("NAME 1")).toHaveValue("Bob");
+    expect(screen.getByLabelText("NAME 2")).toHaveValue("Ira");
+    expect(screen.getByLabelText("NAME 3")).toHaveValue("Mike");
+    expect(screen.getByText("Labour rows added by production since this draft were kept.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      const put = calls.find((c) => c.method === "PUT" && c.url.pathname === "/api/virtual-dockets/91488")?.body as {
+        version: number;
+        form: { forName: string; labour: { name: string }[] };
+      };
+      expect(put.version).toBe(5);
+      expect(put.form.forName).toBe("Old Draft");
+      expect(put.form.labour.slice(0, 3).map((r) => r.name)).toEqual(["Bob", "Ira", "Mike"]);
+    });
+  });
+
   it("asks before leaving with unsaved changes", async () => {
     mockApi({ ...lists, "GET /api/auth/me": () => managerUser });
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);

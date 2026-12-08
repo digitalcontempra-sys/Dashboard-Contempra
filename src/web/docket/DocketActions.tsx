@@ -5,6 +5,7 @@ import type { VirtualDocketDTO } from "../../shared/types";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { Icon } from "../components/Icon";
+import { afterDocketSaved } from "./afterSave";
 import { downloadBlob, renderDocketPdf } from "./renderPdf";
 
 /**
@@ -59,7 +60,10 @@ export function DocketActions({ workOrder, showOpen = true, onDone }: { workOrde
         window.open(`/api/virtual-dockets/${encodeURIComponent(workOrder)}/pdf`, "_blank", "noopener");
       } else if (d) {
         // Staff (or a docket without a stored PDF) get a fresh copy; Staff never see prices.
-        downloadBlob(await renderDocketPdf(d.form, workOrder, canEdit), `Docket ${workOrder}.pdf`);
+        const blob = await renderDocketPdf(d.form, workOrder, canEdit);
+        downloadBlob(blob, `Docket ${workOrder}.pdf`);
+        // A stale stored PDF (e.g. labour rows filled since) is replaced, so R2 and Drive catch up.
+        if (canEdit && d.source === "virtual") void afterDocketSaved(d, qc, blob);
       }
     } catch (e) {
       setError((e as Error).message || "Could not create the PDF");
