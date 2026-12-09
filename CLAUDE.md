@@ -86,7 +86,8 @@ A production dashboard for **Contempra Signs** (a sign shop in Winnipeg). It sit
 | R2 bucket | `contempra-dockets` (binding `DOCKETS_BUCKET`): docket PDFs `dockets/<WO>.pdf`, photo thumbnails `photo-thumbs/<id>.jpg` |
 | Google account (sheet owner) | `digitalcontempra@gmail.com`, connected through OAuth in Admin → Google connection |
 | Google Cloud project | "Contempra Dashboard" (`contempra-dashboard`), OAuth app "In production" (unverified) |
-| Connected sheet **today** | **Workorder Books TEST**, id `11hwLecfxLJsnxqYddXubic6x8baThKgcDY1SBEFtrtM` (testing phase) |
+| Connected sheet **today** | **None** since the go-live reset (2026-12-09): the test data of **Workorder Books TEST** (id `11hwLecfxLJsnxqYddXubic6x8baThKgcDY1SBEFtrtM`) was deleted from D1 and R2 and `google_connection.sheet_id` cleared. Next: the real **Workorder Books** (Admin → Google connection). D1 Time Travel bookmark taken just before the reset: `000008de-00000016-0000513c-6ff693cb9e5a886de21776e54e6d1820` |
+| Go-live reset | `scripts/go-live-reset.sql` (D1; keeps users, codes, teams, sessions, the Google token and the chosen Drive folders), `scripts/go-live-reset-r2.mjs collect|delete` (R2 keys from `scripts/go-live-r2-keys.sql`, collected before the D1 reset), `scripts/go-live-counts.sql` (row counts). It drops and recreates `dockets` (no written rows per docket); keep it in step with any migration on `dockets` (`test/worker/goLiveReset.test.ts` compares `sqlite_master`) |
 | Drive layout | Folders chosen in Admin → Google connection (Google Picker; `app_settings` `drive_dockets_folder` / `drive_photos_folder` = `{ id, name }`): `<Dockets folder>/<year>/<WO> - <FOR>.pdf` and `<Photos folder>/<year>/<WO> - <FOR> Photos/`. Without a chosen folder: the app's own `Contempra Dockets/<year>/…`. The folder is read at upload time (queue retries use the current one). Files already in Drive are never moved: a PDF is updated in place, a docket with a photo folder keeps it (AD links it). Owner's targets: "DOCKETS PORTAL" and "Photos Portal". Spec `2026-12-09-drive-folders-design.md` |
 | Google Picker | Worker secrets `GOOGLE_PICKER_API_KEY` (browser API key, Picker API only, referrer-restricted) + `GOOGLE_APP_ID` (project number), set with `scripts/set-google-picker.ps1`. `GET /api/google/picker` (admin, no-store) hands the browser `{ apiKey, appId, accessToken }`: a fresh token minted from the stored refresh token **limited to `drive.file`** (`mintScopedAccessToken`, never the Worker's cached full-scope token). `PUT /api/google/folders` checks with Drive `files.get` that it is a folder, not in a shared drive, and `canAddChildren` before saving. Photo-folder creation runs under the `drive` lock (no duplicate year folders); only a 404 on upload replaces a docket's photo folder |
 | Specs (design docs, in Spanish) | `docs/superpowers/specs/` |
@@ -143,9 +144,9 @@ src/web/
   components/          Layout (nav, badge, sound toggle), DocketList, DocketDetail (tabs), DocketHistory, AreaChip/AreaLegend, BucketChip
   billing/             NonBilledTable, Pagination, exportXlsx (Non Billed Jobs)
   docket/              DocketPaper (paper replica), ProductionPanel (route editor), DocketPdf, afterSave
-migrations/            0001–0020 (D1). Add new ones as 0021_*.sql; never edit an applied one
+migrations/            0001–0021 (D1). Add new ones as 0022_*.sql; never edit an applied one
 data/catalogs/         material lists: roll-print, flatbed (Print FB), laminate (Laminate Roll)
-scripts/               publish.ps1, set-google-secrets.ps1, set-google-picker.ps1, dev-setup.mjs, create-admin.mjs, import-fixture.mjs, xlsx_to_values.py
+scripts/               publish.ps1, set-google-secrets.ps1, set-google-picker.ps1, dev-setup.mjs, create-admin.mjs, import-fixture.mjs, xlsx_to_values.py, go-live-reset.sql / go-live-reset-r2.mjs / go-live-r2-keys.sql / go-live-counts.sql
 test/                  shared/ (pure), worker/ (vitest-pool-workers + fakes), web/ (jsdom + mockApi)
 ```
 
@@ -202,7 +203,7 @@ test/                  shared/ (pure), worker/ (vitest-pool-workers + fakes), we
    5. Have a fresh reviewer check the whole branch, and fix what it finds that matters.
    6. Ask "¿Hago merge a main y publico?"
 3. **Verification before saying "done":**
-   - `npx vitest run` passes (today 744 tests).
+   - `npx vitest run` passes (today 748 tests).
    - `npm run typecheck` is clean.
    - For UI changes, check the page in the local preview, including phone width 375 px: no horizontal scroll.
 4. **Commit messages:**
@@ -309,11 +310,12 @@ git push origin main
   - Polled routes go through `cachedJson` (`src/worker/http/etag.ts`): ETag from `data_version` (bumped by triggers, migration 0015) → 304 while nothing changed. A new table a polled view reads needs the same three triggers; a new card column a tile shows goes in the `cards` UPDATE trigger's WHEN.
   - Hot-path queries must use the covering indexes (`idx_dockets_status_cover`, `_status_date`, `_am_cover`, `_wo_num`): select only their columns before the page, full rows for the page alone. `test/worker/rowsRead.test.ts` measures them on a production-sized seed and fails on `SCAN dockets`.
   - No `GROUP BY` / `IN (SELECT value FROM json_each(?))` over dockets on hot paths: use `sum(x = …)` and `json_each(?) j CROSS JOIN dockets d`.
+  - **Rows written (free plan: 100k/day, whole account, resets 00:00 UTC = 6 PM Winnipeg).** A new docket costs 7 (row, primary key, five index entries). Sync batches go through `runSyncBatches` (`src/worker/sync/syncDockets.ts`): the `app_settings` flag `sync_batch` (only inside the atomic batch) makes the docket insert/update triggers skip their per-row `data_version` bump (migration 0021); the batch bumps it once. A first load of ~12k dockets ≈ 83k written rows: start it so it crosses 6 PM Winnipeg. `test/worker/syncWrites.test.ts` measures it.
   - The incremental sync skips unchanged work-order blocks (`sync_blocks`); account managers are cached a day in `app_settings`. Any write to `dockets` forgets its block (triggers, migration 0016), so only the incremental sync may stamp `sync_blocks`.
 
 ---
 
-## 12. Status (2026-11-24)
+## 12. Status (2026-12-09)
 
 Everything below is live and pushed to `main`:
 - Main Dashboard, sync, Virtual Docket (Edit Docket, Download PDF, cancel, Trash), PDF / Drive backup;
@@ -333,11 +335,11 @@ Everything below is live and pushed to `main`:
    1. Google Cloud Console, project `contempra-dashboard`: enable **Google Picker API**; create an **API key** restricted to Websites `https://dashboard-contempra.digitalcontempra.workers.dev/*` and to the Google Picker API; note the **Project number**.
    2. `powershell -ExecutionPolicy Bypass -File scripts/set-google-picker.ps1` (asks for both; the key is typed hidden).
    3. Admin → Google connection → **Choose folder** for Dockets ("DOCKETS PORTAL") and Photos ("Photos Portal").
-1. **Set up production columns (v7)** on the TEST sheet, if not pressed yet since the Sub Contract publish: until then sheet writes stay queued.
-2. **Still testing on the TEST sheet.** To go live with the real "Workorder Books":
-   1. Admin → Google connection → paste the real sheet URL.
-   2. Press **Set up production columns** on it. This copies Q–Y to `Legacy Q-Y` and writes the Q–AD headers.
-   3. Confirm sync works.
+1. **Go live on the real "Workorder Books"** (test data deleted on 2026-12-09; no sheet connected, the dashboard is empty and the sync idle until then):
+   1. First publish `feature/go-live-reset` (migration 0021 + batched sync writes), so the first load costs ~83k rows written, not ~94k.
+   2. At about **5:00–5:15 PM Winnipeg** (the load takes ~90 min: 1 200 dockets on the first run, 600 per 5-minute run; it then spans two daily D1 counters): Admin → Google connection → paste the real sheet URL.
+   3. Press **Set up production columns** on it (inserts STATUS in L, copies Q–Y to `Legacy Q-Y`, writes the Q–AD headers), then **Sync now**.
+   4. Check the dashboard fills up and the Drive folders still show DOCKETS PORTAL / Photos Portal.
 3. **Security:**
    - Delete the sheet tab `USERS`. It holds plaintext passwords from an old experiment; the dashboard does not use it.
    - Rotate the Google OAuth client secret. It was once pasted in chat:
