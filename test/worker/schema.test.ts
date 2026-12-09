@@ -33,6 +33,14 @@ describe("schema", () => {
     }
     await env.DB.prepare("DELETE FROM users WHERE id = ?").bind(u!.id).run();
   });
+  it("task cards can be edited and a docket's notes are read by an index (0022)", async () => {
+    const cols = await env.DB.prepare("SELECT name FROM pragma_table_info('task_cards')").all<{ name: string }>();
+    expect(cols.results.map((c) => c.name)).toContain("edited_at");
+    const plan = await env.DB.prepare(
+      "EXPLAIN QUERY PLAN SELECT count(*) FROM task_cards WHERE work_order = '1' AND status = 'open'",
+    ).all<{ detail: string }>();
+    expect(plan.results.map((r) => r.detail).join(" ")).toContain("idx_task_cards_wo_status");
+  });
   it("seeds the singleton sync_state row", async () => {
     const r = await env.DB.prepare("SELECT id FROM sync_state").first<{ id: number }>();
     expect(r?.id).toBe(1);
