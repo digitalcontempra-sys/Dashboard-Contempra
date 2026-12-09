@@ -9,5 +9,6 @@ declare namespace Cloudflare {
     SETUP_TOKEN: string;
     ENVIRONMENT: "development" | "production";
     TEST_MIGRATIONS: import("@cloudflare/vitest-plugin").D1Migration[];
+    SCRIPT_SQL: Record<string, string[]>;
   }
 }

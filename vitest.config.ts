@@ -12,6 +12,8 @@ export default defineConfig({
             miniflare: {
               bindings: {
                 TEST_MIGRATIONS: await readD1Migrations("./migrations"),
+                // scripts/*.sql split like migrations (go-live reset test).
+                SCRIPT_SQL: Object.fromEntries((await readD1Migrations("./scripts")).map((m) => [m.name, m.queries])),
                 SETUP_TOKEN: "test-setup-token",
                 GOOGLE_CLIENT_ID: "test-client-id",
                 GOOGLE_CLIENT_SECRET: "test-client-secret",
