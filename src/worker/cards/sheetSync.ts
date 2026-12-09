@@ -500,7 +500,7 @@ export async function setupProductionColumns(env: Env, _user: SessionUser): Prom
     const l1 = (await raw.readRange("Contempra!L1:L1"))[0]?.[0];
     const inserted = String(l1 ?? "").trim() !== STATUS_HEADER;
     if (inserted) {
-      await raw.insertStatusColumn();
+      await raw.insertColumn(11, STATUS_HEADER);
     }
     await markStatusColumn(db);
     const sheet = getGateways(env).sheet; // speaks the original letters from here on

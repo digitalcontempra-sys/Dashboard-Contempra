@@ -1,17 +1,29 @@
 import type { RowCells, SheetGateway } from "../google/sheets";
 
 /**
- * The Contempra tab can have a real STATUS column inserted after ROLE (K). The code keeps using the
- * original letters (A–P, Q–AD: "logical" columns); this module moves them to where they really are
- * ("physical") once the column exists, so nothing else needs to know which layout a sheet has.
+ * The Contempra tab can have real columns inserted after ROLE (K): `Sticky Notes` (L, v8) and STATUS
+ * (L in v5–v7, M from v8). The code keeps using the original letters (A–P, Q–AD: "logical" columns);
+ * this module moves them to where they really are ("physical") once the columns exist, so nothing else
+ * needs to know which layout a sheet has.
  *
- * Logical cell key for the STATUS column (written only when the column exists).
+ * Logical cell keys for the inserted columns (written only when the column exists).
  */
 export const STATUS_KEY = "STATUS";
 export const STATUS_HEADER = "STATUS";
-/** Physical position of STATUS (column L); logical columns from L on move one to the right. */
-export const STATUS_INDEX = 11;
-const SETTING = "status_column";
+export const STICKY_NOTES_KEY = "STICKY_NOTES";
+export const STICKY_NOTES_HEADER = "Sticky Notes";
+/** Physical position of the first inserted column (L); logical columns from L on move right. */
+export const INSERT_INDEX = 11;
+
+export type InsertedKey = typeof STATUS_KEY | typeof STICKY_NOTES_KEY;
+/** The inserted columns after K, in physical order: [], ["STATUS"] (v5–v7), ["STICKY_NOTES", "STATUS"] (v8). */
+export type Layout = readonly InsertedKey[];
+/** `true` / `false` = the v5–v7 layout (STATUS only) / none. */
+type LayoutArg = Layout | boolean;
+const norm = (l: LayoutArg): Layout => (l === true ? [STATUS_KEY] : l === false ? [] : l);
+
+/** Settings holding the connected sheet's id once each column was inserted in it. */
+const SETTINGS: Record<InsertedKey, string> = { STATUS: "status_column", STICKY_NOTES: "notes_column" };
 
 /** "A" -> 0, "Z" -> 25, "AA" -> 26. */
 export const colIndex = (col: string) => [...col].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
@@ -21,79 +33,99 @@ export function colName(i: number): string {
   return s;
 }
 
-const shift = (col: string, on: boolean) => (on && colIndex(col) >= STATUS_INDEX ? colName(colIndex(col) + 1) : col);
+const shift = (col: string, by: number) => (by && colIndex(col) >= INSERT_INDEX ? colName(colIndex(col) + by) : col);
 const CONTEMPRA = /^(Contempra|'Contempra')!([A-Z]{1,2})(\d*)(?::([A-Z]{1,2})(\d*))?$/;
 
-/** The physical A1 range of a logical one, and which column of its rows is STATUS (to drop on reads). */
-export function physicalRange(a1: string, on: boolean): { range: string; drop: number | null } {
+/**
+ * The physical A1 range of a logical one. A range spanning K|L reads the inserted columns too:
+ * `drop` is where they start in its rows and `width` how many to remove (reads only).
+ */
+export function physicalRange(a1: string, layout: LayoutArg): { range: string; drop: number | null; width: number } {
+  const by = norm(layout).length;
   const m = CONTEMPRA.exec(a1);
-  if (!on || !m) return { range: a1, drop: null };
+  if (!by || !m) return { range: a1, drop: null, width: 0 };
   const [, tab, c1, r1, c2, r2] = m;
-  const range = `${tab}!${shift(c1, on)}${r1}${c2 ? `:${shift(c2, on)}${r2}` : ""}`;
-  const spans = c2 !== undefined && colIndex(c1) < STATUS_INDEX && colIndex(c2) >= STATUS_INDEX;
-  return { range, drop: spans ? STATUS_INDEX - colIndex(c1) : null };
+  const range = `${tab}!${shift(c1, by)}${r1}${c2 ? `:${shift(c2, by)}${r2}` : ""}`;
+  const spans = c2 !== undefined && colIndex(c1) < INSERT_INDEX && colIndex(c2) >= INSERT_INDEX;
+  return spans ? { range, drop: INSERT_INDEX - colIndex(c1), width: by } : { range, drop: null, width: 0 };
 }
 
-const dropColumn = (rows: unknown[][], drop: number | null) =>
-  drop === null ? rows : rows.map((r) => (r.length > drop ? [...r.slice(0, drop), ...r.slice(drop + 1)] : r));
+const dropColumns = (rows: unknown[][], drop: number | null, width: number) =>
+  drop === null ? rows : rows.map((r) => (r.length > drop ? [...r.slice(0, drop), ...r.slice(drop + width)] : r));
 
-/** Logical cells to physical ones. STATUS goes to L, or is dropped when the column does not exist. */
-export function physicalCells(cells: RowCells, on: boolean): RowCells {
+/** Logical cells to physical ones. Inserted keys go to their column, or are dropped when it does not exist. */
+export function physicalCells(cells: RowCells, layout: LayoutArg): RowCells {
+  const l = norm(layout);
   const out: RowCells = {};
   for (const [k, v] of Object.entries(cells)) {
-    if (k === STATUS_KEY) {
-      if (on) out[colName(STATUS_INDEX)] = v;
-    } else out[shift(k, on)] = v;
+    if (k === STATUS_KEY || k === STICKY_NOTES_KEY) {
+      const i = l.indexOf(k);
+      if (i >= 0) out[colName(INSERT_INDEX + i)] = v;
+    } else out[shift(k, l.length)] = v;
   }
+  return out;
+}
+
+/** The connected sheet's inserted columns. Sticky Notes is always inserted before (left of) STATUS. */
+export async function sheetLayout(db: D1Database): Promise<Layout> {
+  const r = await db
+    .prepare(
+      `SELECT (SELECT value FROM app_settings WHERE key = '${SETTINGS.STATUS}') AS status,
+              (SELECT value FROM app_settings WHERE key = '${SETTINGS.STICKY_NOTES}') AS notes,
+              (SELECT coalesce(sheet_id, '') FROM google_connection WHERE id = 1) AS sheet`,
+    )
+    .first<{ status: string | null; notes: string | null; sheet: string | null }>();
+  const on = (v: string | null | undefined) => v != null && v === (r?.sheet ?? "");
+  const out: InsertedKey[] = [];
+  if (on(r?.notes)) out.push(STICKY_NOTES_KEY);
+  if (on(r?.status)) out.push(STATUS_KEY);
   return out;
 }
 
 /** True when the connected sheet has had its STATUS column inserted. */
 export async function statusColumnOn(db: D1Database): Promise<boolean> {
-  const r = await db
-    .prepare(
-      `SELECT (SELECT value FROM app_settings WHERE key = '${SETTING}') AS v,
-              (SELECT coalesce(sheet_id, '') FROM google_connection WHERE id = 1) AS sheet`,
-    )
-    .first<{ v: string | null; sheet: string | null }>();
-  return r?.v != null && r.v === (r.sheet ?? "");
+  return (await sheetLayout(db)).includes(STATUS_KEY);
 }
 
-/** Remembers that the connected sheet now has the STATUS column. */
-export async function markStatusColumn(db: D1Database): Promise<void> {
+async function mark(db: D1Database, key: InsertedKey): Promise<void> {
   await db
     .prepare(
-      `INSERT INTO app_settings (key, value) VALUES ('${SETTING}', coalesce((SELECT sheet_id FROM google_connection WHERE id = 1), ''))
+      `INSERT INTO app_settings (key, value) VALUES ('${SETTINGS[key]}', coalesce((SELECT sheet_id FROM google_connection WHERE id = 1), ''))
        ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
     )
     .run();
 }
 
+/** Remembers that the connected sheet now has the STATUS column. */
+export const markStatusColumn = (db: D1Database) => mark(db, STATUS_KEY);
+/** Remembers that the connected sheet now has the Sticky Notes column. */
+export const markNotesColumn = (db: D1Database) => mark(db, STICKY_NOTES_KEY);
+
 type Reader = (range: string) => Promise<unknown[][]>;
 
 /** A range reader that speaks logical columns. */
-export function layoutReader(read: Reader, on: () => Promise<boolean>): Reader {
+export function layoutReader(read: Reader, layout: () => Promise<LayoutArg>): Reader {
   return async (a1) => {
-    const p = physicalRange(a1, await on());
-    return dropColumn(await read(p.range), p.drop);
+    const p = physicalRange(a1, await layout());
+    return dropColumns(await read(p.range), p.drop, p.width);
   };
 }
 
 /** A sheet gateway that speaks logical columns, whatever the sheet's layout. */
-export function layoutAware(sheet: SheetGateway, isOn: () => Promise<boolean>): SheetGateway {
-  let cached: Promise<boolean> | null = null;
-  const on = () => (cached ??= isOn());
+export function layoutAware(sheet: SheetGateway, getLayout: () => Promise<LayoutArg>): SheetGateway {
+  let cached: Promise<Layout> | null = null;
+  const layout = () => (cached ??= getLayout().then(norm));
   const range = async (a1: string) => {
-    const p = physicalRange(a1, await on());
-    // A write spanning K..L would put its L value into STATUS: no caller does this; refuse it.
-    if (p.drop !== null) throw new Error(`Write across the STATUS column is not supported: ${a1}`);
+    const p = physicalRange(a1, await layout());
+    // A write spanning K..L would put its L value into an inserted column: no caller does this; refuse it.
+    if (p.drop !== null) throw new Error(`Write across the inserted columns is not supported: ${a1}`);
     return p.range;
   };
   return {
-    readRange: layoutReader((r) => sheet.readRange(r), on),
+    readRange: layoutReader((r) => sheet.readRange(r), layout),
     findRow: (wo) => sheet.findRow(wo),
-    insertTopRow: async (cells) => sheet.insertTopRow(physicalCells(cells, await on())),
-    updateCells: async (row, cells) => sheet.updateCells(row, physicalCells(cells, await on())),
+    insertTopRow: async (cells) => sheet.insertTopRow(physicalCells(cells, await layout())),
+    updateCells: async (row, cells) => sheet.updateCells(row, physicalCells(cells, await layout())),
     deleteRow: (row) => sheet.deleteRow(row),
     ensureTab: (title) => sheet.ensureTab(title),
     writeRange: async (a1, values) => sheet.writeRange(await range(a1), values),
@@ -101,9 +133,9 @@ export function layoutAware(sheet: SheetGateway, isOn: () => Promise<boolean>): 
       sheet.writeRanges(await Promise.all(data.map(async (d) => ({ range: await range(d.range), values: d.values }))), input),
     appendRows: (tab, values) => sheet.appendRows(tab, values),
     clearColumns: async (from, to, fromRow) => {
-      const o = await on();
-      return sheet.clearColumns(shift(from, o), shift(to, o), fromRow);
+      const by = (await layout()).length;
+      return sheet.clearColumns(shift(from, by), shift(to, by), fromRow);
     },
-    insertStatusColumn: () => sheet.insertStatusColumn(),
+    insertColumn: (index, header) => sheet.insertColumn(index, header),
   };
 }

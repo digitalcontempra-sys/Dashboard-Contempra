@@ -1,6 +1,6 @@
 import type { Env } from "../env";
 import { getAccessToken, getConnection, googleFetch } from "../google/oauth";
-import { layoutReader, statusColumnOn } from "./layout";
+import { layoutReader, sheetLayout } from "./layout";
 
 const TIMEOUT_MS = 20_000;
 
@@ -18,7 +18,7 @@ export async function fetchContempraValues(env: GoogleEnv): Promise<unknown[][]>
 }
 
 /** Reads ranges in the original column letters, whether or not the sheet has the STATUS column. */
-export const readContempra = (env: GoogleEnv) => layoutReader((r) => readSheetRange(env, r), () => statusColumnOn(env.DB));
+export const readContempra = (env: GoogleEnv) => layoutReader((r) => readSheetRange(env, r), () => sheetLayout(env.DB));
 
 /** Reads one A1 range (e.g. `Contempra!A1:P601`) of the connected sheet as unformatted values with date serials. */
 export async function readSheetRange(env: GoogleEnv, range: string): Promise<unknown[][]> {

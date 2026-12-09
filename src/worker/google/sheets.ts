@@ -1,5 +1,5 @@
 import { readSheetRange, SheetFetchError, type GoogleEnv } from "../sheet/googleClient";
-import { colIndex, colName, STATUS_HEADER, STATUS_INDEX } from "../sheet/layout";
+import { colIndex, colName } from "../sheet/layout";
 import { getAccessToken, getConnection, googleFetch } from "./oauth";
 
 export type CellValue = string | number | boolean | null | undefined;
@@ -23,7 +23,8 @@ export interface SheetGateway {
   /** Clears values and data validation (old checkboxes) of the Contempra tab's columns, from a row down. */
   clearColumns(fromCol: string, toCol: string, fromRow: number): Promise<void>;
   /** Inserts a real column L headed STATUS in the Contempra tab (formats copied from K), in one request. Ignores the layout. */
-  insertStatusColumn(): Promise<void>;
+  /** Inserts a real column at `index` (0 = A) with its header in row 1, in one request. */
+  insertColumn(index: number, header: string): Promise<void>;
 }
 
 /** A1 tab prefix, quoted so names with spaces or dashes work: 'Legacy Q-Y'!A1. */
@@ -127,15 +128,15 @@ export function realSheetGateway(env: GoogleEnv): SheetGateway {
       );
     },
 
-    async insertStatusColumn() {
+    async insertColumn(index, header) {
       const { gid } = await target();
       await batchUpdate([
-        { insertDimension: { range: { sheetId: gid, dimension: "COLUMNS", startIndex: STATUS_INDEX, endIndex: STATUS_INDEX + 1 }, inheritFromBefore: true } },
+        { insertDimension: { range: { sheetId: gid, dimension: "COLUMNS", startIndex: index, endIndex: index + 1 }, inheritFromBefore: true } },
         // Same request: the column and its header land together or not at all.
         {
           updateCells: {
-            start: { sheetId: gid, rowIndex: 0, columnIndex: STATUS_INDEX },
-            rows: [{ values: [cellData(STATUS_HEADER)] }],
+            start: { sheetId: gid, rowIndex: 0, columnIndex: index },
+            rows: [{ values: [cellData(header)] }],
             fields: "userEnteredValue",
           },
         },

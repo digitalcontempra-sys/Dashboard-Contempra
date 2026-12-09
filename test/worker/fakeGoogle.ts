@@ -111,9 +111,11 @@ export class FakeSheet implements SheetGateway {
     this.check("updateCells");
     for (const [c, v] of Object.entries(cells)) this.rows[row - 1][col(c)] = v ?? "";
   }
-  async insertStatusColumn() {
-    for (const r of this.rows) if (r.length > 11) r.splice(11, 0, "");
-    this.rows[0][11] = "STATUS";
+  inserted: { index: number; header: string }[] = [];
+  async insertColumn(index: number, header: string) {
+    this.inserted.push({ index, header });
+    for (const r of this.rows) if (r.length > index) r.splice(index, 0, "");
+    this.rows[0][index] = header;
   }
   async deleteRow(row: number) {
     this.check("deleteRow");
