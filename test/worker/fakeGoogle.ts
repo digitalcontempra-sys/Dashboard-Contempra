@@ -136,6 +136,11 @@ export class FakeDrive implements DriveGateway {
   failNext() {
     this.fail = true;
   }
+  private failImage = false;
+  /** The next uploadImage fails with a passing error (5xx). */
+  failImageNext() {
+    this.failImage = true;
+  }
   async ensureRootFolder() {
     return "root";
   }
@@ -175,7 +180,11 @@ export class FakeDrive implements DriveGateway {
       this.fail = false;
       throw new Error("Google Drive request failed (503)");
     }
-    if (!this.folders.has(folderId)) throw new Error(`no folder ${folderId}`);
+    if (this.failImage) {
+      this.failImage = false;
+      throw new Error("Google Drive request failed (503)");
+    }
+    if (!this.folders.has(folderId)) throw new DriveFileNotFoundError(folderId);
     const id = `file-${++this.n}`;
     this.files.set(id, { name, bytes: image.byteLength, trashed: false });
     return { id, link: `https://drive.google.com/file/d/${id}/view` };

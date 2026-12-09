@@ -1,5 +1,7 @@
 import type { Env } from "../env";
-import { getAccessToken } from "./oauth";
+import { GoogleDisconnectedError, mintScopedAccessToken } from "./oauth";
+
+const DRIVE_FILE_SCOPE = "https://www.googleapis.com/auth/drive.file";
 
 /**
  * The Drive folders the owner chose in Admin → Google connection (Google Picker), stored in app_settings.
@@ -61,13 +63,19 @@ export function pickerConfig(env: PickerEnv): { apiKey: string; appId: string } 
 }
 
 /**
- * What the admin's browser needs to open the Picker on the connected account: a short-lived access token
- * minted from the stored refresh token, so nobody signs in again. Never cached.
+ * What the admin's browser needs to open the Picker on the connected account: a fresh access token minted
+ * from the stored refresh token and limited to drive.file (no Sheets access, full hour of life), so nobody
+ * signs in again and the Worker's own token never leaves it. Never cached.
  */
 export async function pickerResponse(env: Env): Promise<Response> {
   const headers = { "cache-control": "no-store" };
   const cfg = pickerConfig(env);
   if (!cfg) return Response.json({ error: "The folder picker isn't set up yet." }, { status: 503, headers });
-  const accessToken = await getAccessToken(env);
-  return Response.json({ ...cfg, accessToken }, { headers });
+  try {
+    const accessToken = await mintScopedAccessToken(env, [DRIVE_FILE_SCOPE]);
+    return Response.json({ ...cfg, accessToken }, { headers });
+  } catch (e) {
+    if (e instanceof GoogleDisconnectedError) return Response.json({ error: "Connect Google first." }, { status: 409, headers });
+    return Response.json({ error: "Google didn't answer. Try again." }, { status: 502, headers });
+  }
 }

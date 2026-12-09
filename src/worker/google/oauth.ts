@@ -138,6 +138,34 @@ export async function getAccessToken(env: Pick<Env, "DB" | "GOOGLE_CLIENT_ID" | 
   return json.access_token;
 }
 
+/**
+ * A new access token limited to `scopes` (a subset of the granted ones), never cached or shared with the
+ * Worker's own token. Used for tokens that leave the Worker (the admin's Google Picker).
+ */
+export async function mintScopedAccessToken(env: Parameters<typeof getAccessToken>[0], scopes: string[]): Promise<string> {
+  const conn = await getConnection(env.DB);
+  if (!conn || conn.status !== "connected") throw new GoogleDisconnectedError();
+  const res = await googleFetch(TOKEN_URL, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: env.GOOGLE_CLIENT_ID,
+      client_secret: env.GOOGLE_CLIENT_SECRET,
+      refresh_token: await decryptSecret(conn.refreshTokenEnc, env.TOKEN_KEY),
+      grant_type: "refresh_token",
+      scope: scopes.join(" "),
+    }).toString(),
+  });
+  const json = (await res.json().catch(() => ({}))) as { access_token?: string; error?: string };
+  if (json.error === "invalid_grant") {
+    await env.DB.prepare("UPDATE google_connection SET status = 'disconnected' WHERE id = 1").run();
+    cached = null;
+    throw new GoogleDisconnectedError();
+  }
+  if (!res.ok || !json.access_token) throw new Error(`Google token refresh failed (${json.error ?? res.status})`);
+  return json.access_token;
+}
+
 /** Tabs of a spreadsheet: title and numeric sheetId (gid). */
 export async function fetchSheetTabs(
   env: Parameters<typeof getAccessToken>[0],

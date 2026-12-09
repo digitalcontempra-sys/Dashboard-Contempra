@@ -121,18 +121,35 @@ describe("DriveGateway", () => {
     expect(r).toEqual({ id: "pf", link: "https://drive.google.com/drive/folders/pf" });
   });
 
-  it("reads a folder's name, and refuses files and folders it can't open", async () => {
+  it("reads a folder's name, and refuses files, read-only, shared-drive and unknown folders", async () => {
+    const folder = { mimeType: "application/vnd.google-apps.folder", trashed: false, capabilities: { canAddChildren: true } };
     google((c) =>
       c.url.includes("/files/f1?")
-        ? { id: "f1", name: "DOCKETS PORTAL", mimeType: "application/vnd.google-apps.folder", trashed: false }
+        ? { id: "f1", name: "DOCKETS PORTAL", ...folder }
         : c.url.includes("/files/doc?")
-          ? { id: "doc", name: "a.pdf", mimeType: "application/pdf", trashed: false }
-          : new Response("{}", { status: 404 }),
+          ? { id: "doc", name: "a.pdf", ...folder, mimeType: "application/pdf" }
+          : c.url.includes("/files/ro?")
+            ? { id: "ro", name: "Viewer only", ...folder, capabilities: { canAddChildren: false } }
+            : c.url.includes("/files/sd?")
+              ? { id: "sd", name: "Team", ...folder, driveId: "0AAA" }
+              : new Response("{}", { status: 404 }),
     );
     const drive = realDriveGateway(env);
     expect(await drive.folderInfo("f1")).toEqual({ id: "f1", name: "DOCKETS PORTAL" });
-    expect(calls[0].url).toContain("supportsAllDrives=true");
+    expect(decodeURIComponent(calls[0].url)).toContain("capabilities(canAddChildren)");
     await expect(drive.folderInfo("doc")).rejects.toThrow("not a folder");
+    await expect(drive.folderInfo("ro")).rejects.toThrow("can't add files");
+    await expect(drive.folderInfo("sd")).rejects.toThrow("shared drive");
     await expect(drive.folderInfo("nope")).rejects.toBeInstanceOf(DriveFileNotFoundError);
+  });
+
+  it("reports a missing photo folder as not found, other failures as errors", async () => {
+    google((c) => (c.url.includes("uploadType=multipart") ? new Response("{}", { status: 404 }) : {}));
+    await expect(realDriveGateway(env).uploadImage("gone", "a.jpg", new ArrayBuffer(2), "image/jpeg")).rejects.toBeInstanceOf(
+      DriveFileNotFoundError,
+    );
+    google(() => new Response("{}", { status: 503 }));
+    const err = await realDriveGateway(env).uploadImage("f", "a.jpg", new ArrayBuffer(2), "image/jpeg").catch((e) => e);
+    expect(err).not.toBeInstanceOf(DriveFileNotFoundError);
   });
 });

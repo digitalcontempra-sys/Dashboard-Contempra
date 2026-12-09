@@ -6,6 +6,9 @@ import { assertTaken, canAct } from "../cards/actions";
 import { ServiceError } from "../dockets/errors";
 import { eventStmt, type CardRow } from "../cards/service";
 import { flushCardSheet, queueCardSheet } from "../cards/sheetSync";
+import { DRIVE_LOCK } from "../dockets/pdf";
+import { withLock } from "../dockets/lock";
+import { DriveFileNotFoundError } from "../google/drive";
 import { driveFolderId } from "../google/driveFolders";
 import { getGateways } from "../google/gateways";
 
@@ -80,16 +83,19 @@ async function photoFolder(c: Context<AppEnv>, wo: string): Promise<string> {
   const v = await db.prepare("SELECT form_json FROM virtual_dockets WHERE work_order = ?").bind(wo).first<{ form_json: string }>();
   const form = v ? (JSON.parse(v.form_json) as { forName?: string; date?: string }) : {};
   const year = Number((form.date ?? "").slice(0, 4)) || new Date().getUTCFullYear();
-  // A docket that already has a folder keeps it; a new one goes in the Photos folder chosen in Admin, if any.
-  const parentId = await driveFolderId(db, "photos");
-  const folder = await getGateways(c.env).drive.createPhotoFolder(wo, form.forName ?? "", year, parentId);
-  await db
-    .prepare("INSERT INTO docket_photo_folders (work_order, folder_id, link) VALUES (?, ?, ?) ON CONFLICT (work_order) DO NOTHING")
-    .bind(wo, folder.id, folder.link)
-    .run();
-  // Another upload may have created it at the same moment: use whichever row won.
-  const row = await db.prepare("SELECT folder_id FROM docket_photo_folders WHERE work_order = ?").bind(wo).first<{ folder_id: string }>();
-  return row!.folder_id;
+  // Under the Drive lock, like PDF copies: two first uploads would otherwise each make a "<year>" folder.
+  return withLock(db, DRIVE_LOCK, async () => {
+    const again = await db.prepare("SELECT folder_id FROM docket_photo_folders WHERE work_order = ?").bind(wo).first<{ folder_id: string }>();
+    if (again) return again.folder_id;
+    // A docket that already has a folder keeps it; a new one goes in the Photos folder chosen in Admin, if any.
+    const parentId = await driveFolderId(db, "photos");
+    const folder = await getGateways(c.env).drive.createPhotoFolder(wo, form.forName ?? "", year, parentId);
+    await db
+      .prepare("INSERT INTO docket_photo_folders (work_order, folder_id, link) VALUES (?, ?, ?) ON CONFLICT (work_order) DO NOTHING")
+      .bind(wo, folder.id, folder.link)
+      .run();
+    return folder.id;
+  });
 }
 
 cardPhotoRoutes.get("/cards/:id/photos", async (c) => {
@@ -124,8 +130,9 @@ cardPhotoRoutes.post("/cards/:id/photos", async (c) => {
     const folderId = await photoFolder(c, card.work_order);
     try {
       uploaded = await drive.uploadImage(folderId, name, bytes, mime);
-    } catch {
-      // The saved folder may have been deleted in Drive by hand: start a new one and try once more.
+    } catch (e) {
+      // Only a folder deleted in Drive by hand gets replaced; a passing failure keeps the docket's folder.
+      if (!(e instanceof DriveFileNotFoundError)) throw e;
       await c.env.DB.prepare("DELETE FROM docket_photo_folders WHERE work_order = ? AND folder_id = ?").bind(card.work_order, folderId).run();
       uploaded = await drive.uploadImage(await photoFolder(c, card.work_order), name, bytes, mime);
     }

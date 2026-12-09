@@ -9,7 +9,7 @@ export const MAX_PDF_BYTES = 5 * 1024 * 1024;
 const CLAIM_TIMEOUT_MS = 10 * 60_000;
 const MAX_ATTEMPTS = 10;
 /** One Drive copy at a time: the first upload creates the folders, and parallel uploads would duplicate them. */
-const DRIVE_LOCK = "drive";
+export const DRIVE_LOCK = "drive";
 export const pdfKey = (wo: string) => `dockets/${wo}.pdf`;
 
 /**

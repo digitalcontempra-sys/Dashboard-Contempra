@@ -1,10 +1,10 @@
 import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { retryPendingDrive, storeDocketPdf, syncDocketPdfToDrive } from "../../src/worker/dockets/pdf";
-import { getDriveFolders, pickerConfig, setDriveFolder } from "../../src/worker/google/driveFolders";
-import { __setGoogleFetch, _resetAccessTokenCache } from "../../src/worker/google/oauth";
+import { getDriveFolders, pickerConfig, pickerResponse, setDriveFolder } from "../../src/worker/google/driveFolders";
+import { __setGoogleFetch, _resetAccessTokenCache, getAccessToken } from "../../src/worker/google/oauth";
 import { cardsOf, errorOf, newDocket, put, route, setupCards, teardownCards } from "./cardHelpers";
-import { api, seedConnection } from "./helpers";
+import { api, clearConnection, seedConnection } from "./helpers";
 
 let s: Awaited<ReturnType<typeof setupCards>>;
 beforeEach(async () => {
@@ -125,6 +125,18 @@ describe("card photos", () => {
     expect(row).toEqual({ folder_id: folderId, link: `https://drive.google.com/drive/folders/${folderId}` });
   });
 
+  it("keep the docket's folder when an upload fails for a passing reason", async () => {
+    await setDriveFolder(env.DB, "photos", { id: "photos-portal", name: "Photos Portal" });
+    const gary = await s.staffWith("gary", "installer");
+    const { wo, id } = await installerCard();
+    await uploadPhoto(id, gary);
+    const before = await env.DB.prepare("SELECT folder_id FROM docket_photo_folders WHERE work_order = ?").bind(wo).first();
+    s.g.drive.failImageNext();
+    expect((await uploadPhoto(id, gary)).status).toBe(502);
+    expect(await env.DB.prepare("SELECT folder_id FROM docket_photo_folders WHERE work_order = ?").bind(wo).first()).toEqual(before);
+    expect(s.g.drive.folders.size).toBe(1);
+  });
+
   it("of a docket that already has a photo folder keep going there", async () => {
     const gary = await s.staffWith("gary", "installer");
     const { id } = await installerCard();
@@ -168,14 +180,34 @@ describe("routes", () => {
     expect(await errorOf(res)).toBe("The folder picker isn't set up yet.");
   });
 
-  it("picker config hands the connected account's access token to the admin's browser", async () => {
+  it("picker config hands the browser a fresh token limited to drive.file, never the Worker's cached one", async () => {
     _resetAccessTokenCache();
     await seedConnection();
-    __setGoogleFetch(async () => Response.json({ access_token: "ya29.picker", expires_in: 3600 }));
-    const { pickerResponse } = await import("../../src/worker/google/driveFolders");
+    const bodies: string[] = [];
+    __setGoogleFetch(async (_u, init) => {
+      bodies.push(String(init?.body));
+      return Response.json({ access_token: `ya29.t${bodies.length}`, expires_in: 3600 });
+    });
+    await getAccessToken(env); // the Worker's full-scope token, now cached
     const res = await pickerResponse({ ...env, GOOGLE_PICKER_API_KEY: "key-1", GOOGLE_APP_ID: "555" });
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
-    expect(await res.json()).toEqual({ apiKey: "key-1", appId: "555", accessToken: "ya29.picker" });
+    expect(await res.json()).toEqual({ apiKey: "key-1", appId: "555", accessToken: "ya29.t2" });
+    const scope = new URLSearchParams(bodies[1]).get("scope");
+    expect(scope).toBe("https://www.googleapis.com/auth/drive.file");
+    expect(await getAccessToken(env)).toBe("ya29.t1"); // the cache is untouched
+  });
+
+  it("picker config explains when Google is disconnected or the token can't be made", async () => {
+    await clearConnection();
+    const cfg = { ...env, GOOGLE_PICKER_API_KEY: "key-1", GOOGLE_APP_ID: "555" };
+    let res = await pickerResponse(cfg);
+    expect(res.status).toBe(409);
+    expect(await errorOf(res)).toBe("Connect Google first.");
+    await seedConnection();
+    __setGoogleFetch(async () => Response.json({ error: "server_error" }, { status: 500 }));
+    res = await pickerResponse(cfg);
+    expect(res.status).toBe(502);
+    expect(await errorOf(res)).toBe("Google didn't answer. Try again.");
   });
 });

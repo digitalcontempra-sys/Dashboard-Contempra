@@ -88,7 +88,7 @@ A production dashboard for **Contempra Signs** (a sign shop in Winnipeg). It sit
 | Google Cloud project | "Contempra Dashboard" (`contempra-dashboard`), OAuth app "In production" (unverified) |
 | Connected sheet **today** | **Workorder Books TEST**, id `11hwLecfxLJsnxqYddXubic6x8baThKgcDY1SBEFtrtM` (testing phase) |
 | Drive layout | Folders chosen in Admin → Google connection (Google Picker; `app_settings` `drive_dockets_folder` / `drive_photos_folder` = `{ id, name }`): `<Dockets folder>/<year>/<WO> - <FOR>.pdf` and `<Photos folder>/<year>/<WO> - <FOR> Photos/`. Without a chosen folder: the app's own `Contempra Dockets/<year>/…`. The folder is read at upload time (queue retries use the current one). Files already in Drive are never moved: a PDF is updated in place, a docket with a photo folder keeps it (AD links it). Owner's targets: "DOCKETS PORTAL" and "Photos Portal". Spec `2026-12-09-drive-folders-design.md` |
-| Google Picker | Worker secrets `GOOGLE_PICKER_API_KEY` (browser API key, Picker API only, referrer-restricted) + `GOOGLE_APP_ID` (project number), set with `scripts/set-google-picker.ps1`. `GET /api/google/picker` (admin, no-store) hands the browser `{ apiKey, appId, accessToken }` minted from the stored refresh token; `PUT /api/google/folders` checks access with Drive `files.get` before saving |
+| Google Picker | Worker secrets `GOOGLE_PICKER_API_KEY` (browser API key, Picker API only, referrer-restricted) + `GOOGLE_APP_ID` (project number), set with `scripts/set-google-picker.ps1`. `GET /api/google/picker` (admin, no-store) hands the browser `{ apiKey, appId, accessToken }`: a fresh token minted from the stored refresh token **limited to `drive.file`** (`mintScopedAccessToken`, never the Worker's cached full-scope token). `PUT /api/google/folders` checks with Drive `files.get` that it is a folder, not in a shared drive, and `canAddChildren` before saving. Photo-folder creation runs under the `drive` lock (no duplicate year folders); only a 404 on upload replaces a docket's photo folder |
 | Specs (design docs, in Spanish) | `docs/superpowers/specs/` |
 | Implementation plans | `docs/superpowers/plans/` |
 
@@ -202,7 +202,7 @@ test/                  shared/ (pure), worker/ (vitest-pool-workers + fakes), we
    5. Have a fresh reviewer check the whole branch, and fix what it finds that matters.
    6. Ask "¿Hago merge a main y publico?"
 3. **Verification before saying "done":**
-   - `npx vitest run` passes (today 738 tests).
+   - `npx vitest run` passes (today 744 tests).
    - `npm run typecheck` is clean.
    - For UI changes, check the page in the local preview, including phone width 375 px: no horizontal scroll.
 4. **Commit messages:**

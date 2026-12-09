@@ -112,6 +112,7 @@ export function realDriveGateway(env: GoogleEnv): DriveGateway {
     },
 
     async uploadImage(folderId, name, image, mime) {
+      // A 404 here means the docket's photo folder is gone (deleted by hand): DriveFileNotFoundError.
       const boundary = `contempra${crypto.randomUUID()}`;
       const meta = JSON.stringify({ name: safeName(name), parents: [folderId], mimeType: mime });
       const head = `--${boundary}\r\ncontent-type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${boundary}\r\ncontent-type: ${mime}\r\n\r\n`;
@@ -120,17 +121,21 @@ export function realDriveGateway(env: GoogleEnv): DriveGateway {
         method: "POST",
         headers: { "content-type": `multipart/related; boundary=${boundary}` },
         body: await body.arrayBuffer(),
-      });
+      }, folderId);
       return { id: String(json.id), link: String(json.webViewLink) };
     },
 
     async folderInfo(folderId) {
       const json = await request(
-        `${API}/${encodeURIComponent(folderId)}?fields=id,name,mimeType,trashed&supportsAllDrives=true`,
+        `${API}/${encodeURIComponent(folderId)}?fields=${encodeURIComponent("id,name,mimeType,trashed,driveId,capabilities(canAddChildren)")}`,
         {},
         folderId,
       );
       if (json.mimeType !== FOLDER_MIME || json.trashed) throw new Error(`Drive item ${folderId} is not a folder`);
+      // Uploads don't speak shared drives (no supportsAllDrives), and a viewer-only folder would fail every upload.
+      if (json.driveId) throw new Error(`Drive folder ${folderId} is in a shared drive`);
+      const caps = json.capabilities as { canAddChildren?: boolean } | undefined;
+      if (!caps?.canAddChildren) throw new Error(`The app can't add files to Drive folder ${folderId}`);
       return { id: String(json.id), name: String(json.name) };
     },
 
