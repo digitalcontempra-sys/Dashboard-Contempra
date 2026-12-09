@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { realDriveGateway } from "../../src/worker/google/drive";
+import { DriveFileNotFoundError, realDriveGateway } from "../../src/worker/google/drive";
 import { __setGoogleFetch, _resetAccessTokenCache } from "../../src/worker/google/oauth";
 import { realSheetGateway } from "../../src/worker/google/sheets";
 import { seedConnection } from "./helpers";
@@ -93,5 +93,46 @@ describe("DriveGateway", () => {
     expect(upload.body).toContain("91488 - Encore Lounge.pdf");
     const row = await env.DB.prepare("SELECT drive_folder_id FROM google_connection").first<{ drive_folder_id: string }>();
     expect(row?.drive_folder_id).toBe("root");
+  });
+
+  it("puts the year folder inside a chosen parent folder without creating the root", async () => {
+    google((c) => {
+      if (c.url.includes("/drive/v3/files?q=")) return { files: [] };
+      if (c.url.endsWith("/drive/v3/files?fields=id")) return { id: "y2026" };
+      return { id: "new-file", webViewLink: "https://drive/new" };
+    });
+    await realDriveGateway(env).upload("91488", "Encore Lounge", 2026, new ArrayBuffer(8), null, "portal");
+    const search = calls.find((c) => c.url.includes("/drive/v3/files?q="))!;
+    expect(decodeURIComponent(search.url)).toContain("'portal' in parents");
+    const year = calls.find((c) => c.url.endsWith("/drive/v3/files?fields=id"))!;
+    expect(JSON.parse(year.body)).toMatchObject({ name: "2026", parents: ["portal"] });
+    expect(calls.some((c) => c.body.includes("Contempra Dockets"))).toBe(false);
+    expect(calls.find((c) => c.url.includes("uploadType=multipart"))!.body).toContain('"parents":["y2026"]');
+  });
+
+  it("creates a photo folder under the chosen parent's year folder", async () => {
+    google((c) => {
+      if (c.url.includes("/drive/v3/files?q=")) return { files: [{ id: "y2026" }] };
+      return { id: "pf", webViewLink: "https://drive.google.com/drive/folders/pf" };
+    });
+    const r = await realDriveGateway(env).createPhotoFolder("91488", "Encore Lounge", 2026, "photos-portal");
+    expect(decodeURIComponent(calls[0].url)).toContain("'photos-portal' in parents");
+    expect(JSON.parse(calls[1].body)).toMatchObject({ name: "91488 - Encore Lounge Photos", parents: ["y2026"] });
+    expect(r).toEqual({ id: "pf", link: "https://drive.google.com/drive/folders/pf" });
+  });
+
+  it("reads a folder's name, and refuses files and folders it can't open", async () => {
+    google((c) =>
+      c.url.includes("/files/f1?")
+        ? { id: "f1", name: "DOCKETS PORTAL", mimeType: "application/vnd.google-apps.folder", trashed: false }
+        : c.url.includes("/files/doc?")
+          ? { id: "doc", name: "a.pdf", mimeType: "application/pdf", trashed: false }
+          : new Response("{}", { status: 404 }),
+    );
+    const drive = realDriveGateway(env);
+    expect(await drive.folderInfo("f1")).toEqual({ id: "f1", name: "DOCKETS PORTAL" });
+    expect(calls[0].url).toContain("supportsAllDrives=true");
+    await expect(drive.folderInfo("doc")).rejects.toThrow("not a folder");
+    await expect(drive.folderInfo("nope")).rejects.toBeInstanceOf(DriveFileNotFoundError);
   });
 });

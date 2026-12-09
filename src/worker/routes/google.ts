@@ -3,6 +3,8 @@ import type { AppEnv } from "../app";
 import { requireAuth, requireLevel } from "../auth/sessions";
 import { encryptSecret } from "../google/crypto";
 import { _resetAccessTokenCache, buildAuthUrl, exchangeCode, fetchSheetTabs, getConnection, REQUIRED_SCOPES } from "../google/oauth";
+import { DRIVE_FOLDER_KINDS, folderLink, getDriveFolders, pickerConfig, pickerResponse, setDriveFolder, type DriveFolderKind } from "../google/driveFolders";
+import { getGateways } from "../google/gateways";
 
 const STATE_TTL_MS = 10 * 60_000;
 const SHEET_TAB = "Contempra";
@@ -60,11 +62,39 @@ googleRoutes.get("/google/callback", async (c) => {
 
 googleRoutes.get("/google/status", ...admin, async (c) => {
   const conn = await getConnection(c.env.DB);
+  const chosen = await getDriveFolders(c.env.DB);
+  const withLink = (f: { id: string; name: string } | null) => (f ? { ...f, link: folderLink(f.id) } : null);
   return c.json({
     connected: conn?.status === "connected",
     email: conn?.email ?? null,
     sheetUrl: conn?.sheetId ? `https://docs.google.com/spreadsheets/d/${conn.sheetId}/edit` : null,
+    folders: { dockets: withLink(chosen.dockets), photos: withLink(chosen.photos) },
+    pickerReady: pickerConfig(c.env) !== null,
   });
+});
+
+// The Google Picker runs in the admin's browser on the connected account.
+googleRoutes.get("/google/picker", ...admin, (c) => pickerResponse(c.env));
+
+// Saves the folder picked for dockets or photos (id null = back to the default layout).
+googleRoutes.put("/google/folders", ...admin, async (c) => {
+  const body = await c.req.json<{ kind?: string; id?: string | null }>().catch(() => ({}) as { kind?: string; id?: string | null });
+  const kind = body.kind as DriveFolderKind;
+  if (!DRIVE_FOLDER_KINDS.includes(kind)) return c.json({ error: "Unknown folder" }, 400);
+  if (body.id === null) {
+    await setDriveFolder(c.env.DB, kind, null);
+    return c.json({ ok: true });
+  }
+  if (typeof body.id !== "string" || !/^[\w-]{1,200}$/.test(body.id)) return c.json({ error: "Unknown folder" }, 400);
+  let folder: { id: string; name: string };
+  try {
+    // Proves the Picker granted access: drive.file only opens folders the app created or the owner picked.
+    folder = await getGateways(c.env).drive.folderInfo(body.id);
+  } catch {
+    return c.json({ error: "The app can't open that folder. Choose it again with Choose folder." }, 400);
+  }
+  await setDriveFolder(c.env.DB, kind, folder);
+  return c.json({ ok: true, folder: { ...folder, link: folderLink(folder.id) } });
 });
 
 googleRoutes.put("/google/sheet", ...admin, async (c) => {

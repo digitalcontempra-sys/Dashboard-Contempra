@@ -6,6 +6,7 @@ import { assertTaken, canAct } from "../cards/actions";
 import { ServiceError } from "../dockets/errors";
 import { eventStmt, type CardRow } from "../cards/service";
 import { flushCardSheet, queueCardSheet } from "../cards/sheetSync";
+import { driveFolderId } from "../google/driveFolders";
 import { getGateways } from "../google/gateways";
 
 export const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
@@ -79,7 +80,9 @@ async function photoFolder(c: Context<AppEnv>, wo: string): Promise<string> {
   const v = await db.prepare("SELECT form_json FROM virtual_dockets WHERE work_order = ?").bind(wo).first<{ form_json: string }>();
   const form = v ? (JSON.parse(v.form_json) as { forName?: string; date?: string }) : {};
   const year = Number((form.date ?? "").slice(0, 4)) || new Date().getUTCFullYear();
-  const folder = await getGateways(c.env).drive.createPhotoFolder(wo, form.forName ?? "", year);
+  // A docket that already has a folder keeps it; a new one goes in the Photos folder chosen in Admin, if any.
+  const parentId = await driveFolderId(db, "photos");
+  const folder = await getGateways(c.env).drive.createPhotoFolder(wo, form.forName ?? "", year, parentId);
   await db
     .prepare("INSERT INTO docket_photo_folders (work_order, folder_id, link) VALUES (?, ?, ?) ON CONFLICT (work_order) DO NOTHING")
     .bind(wo, folder.id, folder.link)

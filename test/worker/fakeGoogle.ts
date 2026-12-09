@@ -122,7 +122,10 @@ export class FakeSheet implements SheetGateway {
 }
 
 export class FakeDrive implements DriveGateway {
-  files = new Map<string, { name: string; bytes: number; trashed: boolean }>();
+  /** `parent` = the folder the year folder sits in ("root" = the app's `Contempra Dockets`). */
+  files = new Map<string, { name: string; bytes: number; trashed: boolean; parent?: string }>();
+  /** Folders the app can open (picked in the Google Picker), by id. */
+  openable = new Map<string, string>();
   private fail = false;
   private n = 0;
   uploads = 0;
@@ -136,7 +139,7 @@ export class FakeDrive implements DriveGateway {
   async ensureRootFolder() {
     return "root";
   }
-  async upload(wo: string, title: string, _year: number, pdf: ArrayBuffer, existingId?: string | null) {
+  async upload(wo: string, title: string, _year: number, pdf: ArrayBuffer, existingId?: string | null, parentId?: string | null) {
     this.uploads++;
     this.active++;
     this.maxActive = Math.max(this.maxActive, this.active);
@@ -151,18 +154,20 @@ export class FakeDrive implements DriveGateway {
     }
     if (existingId && !this.files.has(existingId)) throw new DriveFileNotFoundError(existingId);
     const id = existingId ?? `file-${++this.n}`;
-    this.files.set(id, { name: `${wo} - ${title}.pdf`, bytes: pdf.byteLength, trashed: false });
+    // An update keeps the file where it is.
+    const parent = existingId ? this.files.get(existingId)!.parent : (parentId ?? "root");
+    this.files.set(id, { name: `${wo} - ${title}.pdf`, bytes: pdf.byteLength, trashed: false, parent });
     return { id, link: `https://drive.google.com/file/d/${id}/view` };
   }
   /** Photo folders by id. */
-  folders = new Map<string, { name: string; year: number }>();
-  async createPhotoFolder(wo: string, title: string, year: number) {
+  folders = new Map<string, { name: string; year: number; parent?: string }>();
+  async createPhotoFolder(wo: string, title: string, year: number, parentId?: string | null) {
     if (this.fail) {
       this.fail = false;
       throw new Error("Google Drive request failed (503)");
     }
     const id = `folder-${++this.n}`;
-    this.folders.set(id, { name: `${wo} - ${title} Photos`, year });
+    this.folders.set(id, { name: `${wo} - ${title} Photos`, year, ...(parentId ? { parent: parentId } : {}) });
     return { id, link: `https://drive.google.com/drive/folders/${id}` };
   }
   async uploadImage(folderId: string, name: string, image: ArrayBuffer, _mime: string) {
@@ -174,6 +179,11 @@ export class FakeDrive implements DriveGateway {
     const id = `file-${++this.n}`;
     this.files.set(id, { name, bytes: image.byteLength, trashed: false });
     return { id, link: `https://drive.google.com/file/d/${id}/view` };
+  }
+  async folderInfo(folderId: string) {
+    const name = this.openable.get(folderId);
+    if (name === undefined) throw new DriveFileNotFoundError(folderId);
+    return { id: folderId, name };
   }
   async trash(fileId: string) {
     const f = this.files.get(fileId);

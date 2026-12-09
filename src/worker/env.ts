@@ -7,6 +7,9 @@ export interface Env {
   TOKEN_KEY: string;
   DOCKETS_BUCKET: R2Bucket;
   SETUP_TOKEN: string;
+  /** Google Picker (Admin → Google connection → Choose folder): browser API key and Cloud project number. Optional. */
+  GOOGLE_PICKER_API_KEY?: string;
+  GOOGLE_APP_ID?: string;
   ENVIRONMENT: "development" | "production";
   /** Deploy id (wrangler `version_metadata`): part of the polled responses' ETag. Absent in tests. */
   CF_VERSION_METADATA?: { id: string };

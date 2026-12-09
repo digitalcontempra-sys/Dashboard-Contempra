@@ -1,14 +1,26 @@
 import type { GoogleEnv } from "../sheet/googleClient";
 import { getAccessToken, getConnection, googleFetch } from "./oauth";
 
-/** PDF copies in the owner's Drive: `Contempra Dockets/<year>/<WO> - <FOR>.pdf`. */
+/**
+ * PDF copies in the owner's Drive: `<parent>/<year>/<WO> - <FOR>.pdf`, where `<parent>` is the folder the
+ * owner chose in Admin (`parentId`) or, without one, the app's own `Contempra Dockets` root.
+ */
 export interface DriveGateway {
   ensureRootFolder(): Promise<string>;
-  upload(wo: string, title: string, year: number, pdf: ArrayBuffer, existingId?: string | null): Promise<{ id: string; link: string }>;
+  upload(
+    wo: string,
+    title: string,
+    year: number,
+    pdf: ArrayBuffer,
+    existingId?: string | null,
+    parentId?: string | null,
+  ): Promise<{ id: string; link: string }>;
   trash(fileId: string): Promise<void>;
-  /** Creates `Contempra Dockets/<year>/<WO> - <FOR> Photos`. */
-  createPhotoFolder(wo: string, title: string, year: number): Promise<{ id: string; link: string }>;
+  /** Creates `<parent>/<year>/<WO> - <FOR> Photos` (parent as in `upload`). */
+  createPhotoFolder(wo: string, title: string, year: number, parentId?: string | null): Promise<{ id: string; link: string }>;
   uploadImage(folderId: string, name: string, image: ArrayBuffer, mime: string): Promise<{ id: string; link: string }>;
+  /** A folder the app can open (one it created or one picked in the Google Picker). Throws otherwise. */
+  folderInfo(folderId: string): Promise<{ id: string; name: string }>;
 }
 
 /** The Drive file this docket pointed to no longer exists (deleted by hand). */
@@ -54,8 +66,8 @@ export function realDriveGateway(env: GoogleEnv): DriveGateway {
     return id;
   }
 
-  async function yearFolder(year: number): Promise<string> {
-    const root = await ensureRootFolder();
+  async function yearFolder(year: number, parentId?: string | null): Promise<string> {
+    const root = parentId || (await ensureRootFolder());
     // drive.file scope: the app only sees folders it created, so this finds our own year folder.
     const q = `name = '${year}' and '${root}' in parents and mimeType = '${FOLDER_MIME}' and trashed = false`;
     const found = await request(`${API}?q=${encodeURIComponent(q)}&fields=files(id)`);
@@ -66,7 +78,7 @@ export function realDriveGateway(env: GoogleEnv): DriveGateway {
   return {
     ensureRootFolder,
 
-    async upload(wo, title, year, pdf, existingId) {
+    async upload(wo, title, year, pdf, existingId, parentId) {
       if (existingId) {
         // Media update keeps Drive's version history of the same file.
         const json = await request(`${UPLOAD}/${existingId}?uploadType=media&fields=id,webViewLink`, {
@@ -76,7 +88,7 @@ export function realDriveGateway(env: GoogleEnv): DriveGateway {
         }, existingId);
         return { id: String(json.id), link: String(json.webViewLink) };
       }
-      const parent = await yearFolder(year);
+      const parent = await yearFolder(year, parentId);
       const boundary = `contempra${crypto.randomUUID()}`;
       const meta = JSON.stringify({ name: `${wo} - ${safeName(title) || "Docket"}.pdf`, parents: [parent], mimeType: "application/pdf" });
       const head = `--${boundary}\r\ncontent-type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${boundary}\r\ncontent-type: application/pdf\r\n\r\n`;
@@ -89,8 +101,8 @@ export function realDriveGateway(env: GoogleEnv): DriveGateway {
       return { id: String(json.id), link: String(json.webViewLink) };
     },
 
-    async createPhotoFolder(wo, title, year) {
-      const parent = await yearFolder(year);
+    async createPhotoFolder(wo, title, year, parentId) {
+      const parent = await yearFolder(year, parentId);
       const json = await request(`${API}?fields=id,webViewLink`, {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -110,6 +122,16 @@ export function realDriveGateway(env: GoogleEnv): DriveGateway {
         body: await body.arrayBuffer(),
       });
       return { id: String(json.id), link: String(json.webViewLink) };
+    },
+
+    async folderInfo(folderId) {
+      const json = await request(
+        `${API}/${encodeURIComponent(folderId)}?fields=id,name,mimeType,trashed&supportsAllDrives=true`,
+        {},
+        folderId,
+      );
+      if (json.mimeType !== FOLDER_MIME || json.trashed) throw new Error(`Drive item ${folderId} is not a folder`);
+      return { id: String(json.id), name: String(json.name) };
     },
 
     async trash(fileId) {

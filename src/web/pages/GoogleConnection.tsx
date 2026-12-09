@@ -2,8 +2,17 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../api";
+import { pickDriveFolder, type PickerConfig } from "../google/picker";
 
-type Status = { connected: boolean; email: string | null; sheetUrl: string | null };
+type Folder = { id: string; name: string; link: string };
+type FolderKind = "dockets" | "photos";
+type Status = {
+  connected: boolean;
+  email: string | null;
+  sheetUrl: string | null;
+  folders?: Record<FolderKind, Folder | null>;
+  pickerReady?: boolean;
+};
 
 /** Admin panel: connect the sheet owner's Google account and choose the Workorder Books sheet. */
 export function GoogleConnection() {
@@ -92,6 +101,7 @@ export function GoogleConnection() {
           </button>
         </form>
       )}
+      {s?.connected && <DriveFolders status={s} onSaved={setToast} />}
       {save.error && (
         <p role="alert" className="mt-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
           {(save.error as Error).message}
@@ -103,5 +113,84 @@ export function GoogleConnection() {
         </p>
       )}
     </section>
+  );
+}
+
+const FOLDER_ROWS: { kind: FolderKind; label: string }[] = [
+  { kind: "dockets", label: "Dockets folder" },
+  { kind: "photos", label: "Photos folder" },
+];
+
+/** Where new docket PDFs and card photos go in Drive; each folder is chosen with the Google Picker. */
+function DriveFolders({ status, onSaved }: { status: Status; onSaved: (msg: string) => void }) {
+  const qc = useQueryClient();
+  const choose = useMutation({
+    mutationFn: async ({ kind, label, clear }: { kind: FolderKind; label: string; clear?: boolean }) => {
+      if (clear) {
+        await api("/api/google/folders", { method: "PUT", json: { kind, id: null } });
+        return `${label}: back to default`;
+      }
+      const cfg = await api<PickerConfig>("/api/google/picker");
+      const folder = await pickDriveFolder(cfg, `Choose the ${label.replace(" folder", "")} folder`);
+      if (!folder) return null;
+      await api("/api/google/folders", { method: "PUT", json: { kind, id: folder.id } });
+      return `${label} saved`;
+    },
+    onSuccess: (msg) => {
+      if (!msg) return;
+      onSaved(msg);
+      qc.invalidateQueries({ queryKey: ["google-status"] });
+    },
+  });
+  const ready = status.pickerReady !== false;
+
+  return (
+    <div className="mt-4 flex flex-col gap-3">
+      <p className="text-sm text-text-2">New docket PDFs and card photos go into a year folder inside these. Files already in Drive stay where they are.</p>
+      {FOLDER_ROWS.map(({ kind, label }) => {
+        const f = status.folders?.[kind] ?? null;
+        const busy = choose.isPending && choose.variables?.kind === kind;
+        return (
+          <div key={kind} role="group" aria-label={label} className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <div className="min-w-0 flex-1 basis-48">
+              <span className="block text-sm font-medium">{label}</span>
+              {f ? (
+                <a className="block truncate text-sm text-accent underline" href={f.link} target="_blank" rel="noreferrer">
+                  {f.name || f.id}
+                </a>
+              ) : (
+                <span className="block text-sm text-text-2">Default: Contempra Dockets</span>
+              )}
+            </div>
+            <div className="flex gap-2">
+              {f && (
+                <button
+                  type="button"
+                  className="btn-ghost text-xs"
+                  disabled={choose.isPending}
+                  onClick={() => choose.mutate({ kind, label, clear: true })}
+                >
+                  Use default
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn-ghost"
+                disabled={!ready || choose.isPending}
+                onClick={() => choose.mutate({ kind, label })}
+              >
+                {busy ? "Opening…" : "Choose folder"}
+              </button>
+            </div>
+          </div>
+        );
+      })}
+      {!ready && <p className="text-sm text-text-2">The folder picker isn't set up yet.</p>}
+      {choose.error && (
+        <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
+          {(choose.error as Error).message}
+        </p>
+      )}
+    </div>
   );
 }

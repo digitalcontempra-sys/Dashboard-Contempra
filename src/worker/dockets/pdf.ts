@@ -1,6 +1,7 @@
 import type { DocketForm } from "../../shared/docketForm";
 import type { Env } from "../env";
 import { DriveFileNotFoundError } from "../google/drive";
+import { driveFolderId } from "../google/driveFolders";
 import { getGateways } from "../google/gateways";
 import { withLock } from "./lock";
 
@@ -54,12 +55,15 @@ export async function syncDocketPdfToDrive(env: Env, wo: string): Promise<void> 
     const form = JSON.parse(row.form_json) as DocketForm;
     const year = Number((form.date || row.created_at).slice(0, 4));
     const { sheet, drive } = getGateways(env);
+    // Read now, not when queued: a retry goes to the folder configured at retry time.
+    const parentId = await driveFolderId(env.DB, "dockets");
     const file = await withLock(env.DB, DRIVE_LOCK, async () => {
       try {
-        return await drive.upload(wo, form.forName, year, bytes, row.drive_file_id);
+        // A copy already in Drive is updated where it is (never moved to a newly chosen folder).
+        return await drive.upload(wo, form.forName, year, bytes, row.drive_file_id, parentId);
       } catch (e) {
         // Someone deleted the Drive copy by hand: make a new one.
-        if (e instanceof DriveFileNotFoundError) return drive.upload(wo, form.forName, year, bytes, null);
+        if (e instanceof DriveFileNotFoundError) return drive.upload(wo, form.forName, year, bytes, null, parentId);
         throw e;
       }
     });
