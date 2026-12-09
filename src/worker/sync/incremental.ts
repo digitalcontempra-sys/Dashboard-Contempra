@@ -7,6 +7,7 @@ import {
   isSheetConfigured,
   recordFailure,
   runBatches,
+  runSyncBatches,
   UPSERT_SQL,
   upsertParams,
   type SyncResult,
@@ -152,7 +153,7 @@ export async function runIncrementalSync(
         )
         .bind(now, now, dockets.length, rowsChanged, nextCursor),
     );
-    await runBatches(db, stmts);
+    await (rowsChanged ? runSyncBatches : runBatches)(db, stmts);
     await forgetAccountManagersIfNew(db, writtenAms);
     return { ok: true, rowsSeen: dockets.length, rowsChanged, rowsDeleted: 0, error: null };
   } catch (e) {

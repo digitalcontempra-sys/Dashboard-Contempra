@@ -42,6 +42,21 @@ export async function runBatches(db: D1Database, stmts: D1PreparedStatement[]): 
   for (let i = 0; i < stmts.length; i += CHUNK) await db.batch(stmts.slice(i, i + CHUNK));
 }
 
+/**
+ * runBatches for a sync's docket upserts (D1 free plan: rows written). Each batch sets the
+ * 'sync_batch' flag so the docket triggers skip their per-row data_version bump (migration 0021),
+ * clears it and bumps data_version once. A batch is atomic: the flag is never seen outside it.
+ */
+export async function runSyncBatches(db: D1Database, stmts: D1PreparedStatement[]): Promise<void> {
+  for (let i = 0; i < stmts.length; i += CHUNK)
+    await db.batch([
+      db.prepare("INSERT OR REPLACE INTO app_settings (key, value) VALUES ('sync_batch', '1')"),
+      ...stmts.slice(i, i + CHUNK),
+      db.prepare("DELETE FROM app_settings WHERE key = 'sync_batch'"),
+      db.prepare("UPDATE data_version SET v = v + 1 WHERE id = 1"),
+    ]);
+}
+
 export async function recordFailure(db: D1Database, now: string, error: string): Promise<SyncResult> {
   await db.prepare("UPDATE sync_state SET last_run_at = ?, last_error = ? WHERE id = 1").bind(now, error).run();
   return { ok: false, rowsSeen: 0, rowsChanged: 0, rowsDeleted: 0, error };
@@ -97,7 +112,7 @@ async function writeSync(
   const gone = existing.filter((r) => !seen.has(r.work_order));
   for (const r of gone) stmts.push(db.prepare("DELETE FROM dockets WHERE work_order = ?").bind(r.work_order));
 
-  await runBatches(db, stmts);
+  await (rowsChanged ? runSyncBatches : runBatches)(db, stmts);
   await forgetAccountManagersIfNew(db, writtenAms);
 
   // Review items are replaced in one atomic batch so Needs Review is never left half-empty.

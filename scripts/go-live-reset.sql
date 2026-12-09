@@ -11,24 +11,40 @@
 -- Then:
 --   npx wrangler d1 execute dashboard-contempra --remote --file scripts/go-live-reset.sql
 --   node scripts/go-live-reset-r2.mjs delete <keys.json>
--- Safe to run again. Tested by test/worker/goLiveReset.test.ts (schema must come back identical).
+-- Publish migration 0021 before the first sync of the real sheet (its batched writes need it). Safe to run again. Tested by test/worker/goLiveReset.test.ts (schema must come back identical).
 
--- 1. Sheet mirror. dockets has ~12k rows, five indexes and per-row triggers: a plain DELETE would
---    write ~100k rows (the free plan's daily limit). Drop its triggers and indexes, empty it, and
---    create them again exactly as migrations 0001 / 0015 / 0016 left them.
+-- 1. Sheet mirror. dockets has ~12k rows, five indexes and per-row triggers: a DELETE would write
+--    ~8 rows per docket (~95k, the free plan allows 100k a day). Dropping the table writes none.
+--    It comes back exactly as migrations 0001 / 0015 / 0016 / 0021 left it (the test compares
+--    sqlite_master): table, indexes, triggers. Keep this in step with any new migration on dockets.
 DELETE FROM sync_blocks;
-DROP TRIGGER IF EXISTS dockets_delete_forgets_blocks;
-DROP TRIGGER IF EXISTS dockets_insert_forgets_block;
-DROP TRIGGER IF EXISTS dockets_update_forgets_block;
-DROP TRIGGER IF EXISTS data_version_dockets_insert;
-DROP TRIGGER IF EXISTS data_version_dockets_update;
-DROP TRIGGER IF EXISTS data_version_dockets_delete;
-DROP INDEX IF EXISTS idx_dockets_billing;
-DROP INDEX IF EXISTS idx_dockets_status_cover;
-DROP INDEX IF EXISTS idx_dockets_status_date;
-DROP INDEX IF EXISTS idx_dockets_am_cover;
-DROP INDEX IF EXISTS idx_dockets_wo_num;
-DELETE FROM dockets;
+DROP TABLE IF EXISTS dockets;
+CREATE TABLE dockets (
+  work_order TEXT PRIMARY KEY,
+  sheet_row INTEGER NOT NULL,
+  date_iso TEXT,
+  date_raw TEXT,
+  due_iso TEXT,
+  due_raw TEXT,
+  due_rush INTEGER NOT NULL DEFAULT 0,
+  comp INTEGER NOT NULL,
+  hold INTEGER NOT NULL,
+  seq TEXT,
+  customer TEXT,
+  project TEXT,
+  address TEXT,
+  account_manager TEXT,
+  role_note TEXT,
+  inv INTEGER NOT NULL,
+  inv_date_raw TEXT,
+  quote_po TEXT,
+  notes TEXT,
+  link TEXT,
+  status TEXT NOT NULL CHECK (status IN ('active', 'on_hold', 'completed', 'cancelled')),
+  billing TEXT NOT NULL CHECK (billing IN ('billed', 'no_charge', 'not_billed', 'cancelled')),
+  row_hash TEXT NOT NULL,
+  synced_at TEXT NOT NULL
+);
 CREATE INDEX idx_dockets_billing ON dockets (billing);
 CREATE INDEX idx_dockets_status_cover ON dockets (status, due_iso, due_rush, date_iso, work_order);
 CREATE INDEX idx_dockets_status_date ON dockets (status, date_iso, CAST(work_order AS INTEGER), work_order, due_iso, due_rush);
@@ -37,8 +53,6 @@ CREATE INDEX idx_dockets_wo_num ON dockets (CAST(work_order AS INTEGER));
 CREATE TRIGGER dockets_delete_forgets_blocks AFTER DELETE ON dockets BEGIN
   DELETE FROM sync_blocks;
 END;
-CREATE TRIGGER data_version_dockets_insert AFTER INSERT ON dockets BEGIN UPDATE data_version SET v = v + 1 WHERE id = 1; END;
-CREATE TRIGGER data_version_dockets_update AFTER UPDATE ON dockets BEGIN UPDATE data_version SET v = v + 1 WHERE id = 1; END;
 CREATE TRIGGER data_version_dockets_delete AFTER DELETE ON dockets BEGIN UPDATE data_version SET v = v + 1 WHERE id = 1; END;
 CREATE TRIGGER dockets_insert_forgets_block AFTER INSERT ON dockets BEGIN
   DELETE FROM sync_blocks
@@ -50,6 +64,12 @@ CREATE TRIGGER dockets_update_forgets_block AFTER UPDATE ON dockets BEGIN
   WHERE NEW.work_order GLOB '*[^0-9]*' OR NEW.work_order = ''
      OR block = CAST(NEW.work_order AS INTEGER) / 50;
 END;
+CREATE TRIGGER data_version_dockets_insert AFTER INSERT ON dockets
+WHEN NOT EXISTS (SELECT 1 FROM app_settings WHERE key = 'sync_batch')
+BEGIN UPDATE data_version SET v = v + 1 WHERE id = 1; END;
+CREATE TRIGGER data_version_dockets_update AFTER UPDATE ON dockets
+WHEN NOT EXISTS (SELECT 1 FROM app_settings WHERE key = 'sync_batch')
+BEGIN UPDATE data_version SET v = v + 1 WHERE id = 1; END;
 DELETE FROM review_items;
 
 -- 2. Cards and everything that hangs from them (children first; FKs to cards / virtual_dockets).
@@ -73,7 +93,7 @@ DELETE FROM docket_follows;
 
 -- 5. Sheet-tied settings. Set up production columns writes production_columns and status_column
 --    again on the real sheet; account_managers is a cache of the mirror. Drive folders stay.
-DELETE FROM app_settings WHERE key IN ('production_columns', 'status_column', 'account_managers');
+DELETE FROM app_settings WHERE key IN ('production_columns', 'status_column', 'account_managers', 'sync_batch');
 
 -- 6. Forget the TEST sheet (the cron would copy it back within 5 minutes). Account, token and
 --    status stay: Admin -> Google connection asks only for the real sheet URL.

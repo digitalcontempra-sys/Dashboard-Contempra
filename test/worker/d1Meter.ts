@@ -3,6 +3,7 @@ import { env } from "cloudflare:workers";
 /** Wraps a D1Database and sums `meta.rows_read` of every statement it runs (D1 free plan budget). */
 export function meter(db: D1Database, log = false) {
   let rows = 0;
+  let written = 0;
   // D1 accepts at most 100 bound parameters per statement (production; local SQLite allows more).
   let maxParams = 0;
   const sqls: string[] = [];
@@ -19,6 +20,7 @@ export function meter(db: D1Database, log = false) {
           return async () => {
             const r = await t.all();
             rows += r.meta.rows_read ?? 0;
+            written += r.meta.rows_written ?? 0;
             if (log) console.log(r.meta.rows_read, sqls.at(-1)?.slice(0, 90));
             return r;
           };
@@ -26,6 +28,7 @@ export function meter(db: D1Database, log = false) {
           return async (col?: string) => {
             const r = await t.all<Record<string, unknown>>();
             rows += r.meta.rows_read ?? 0;
+            written += r.meta.rows_written ?? 0;
             if (log) console.log(r.meta.rows_read, sqls.at(-1)?.slice(0, 90));
             const row = r.results[0] ?? null;
             return col ? (row?.[col] ?? null) : row;
@@ -44,7 +47,7 @@ export function meter(db: D1Database, log = false) {
     },
     batch: async (stmts: D1PreparedStatement[]) => {
       const rs = await db.batch(stmts.map((s) => real.get(s) ?? s));
-      for (const r of rs) rows += r.meta.rows_read ?? 0;
+      for (const r of rs) (rows += r.meta.rows_read ?? 0), (written += r.meta.rows_written ?? 0);
       if (log) console.log("batch", rs.map((r) => r.meta.rows_read));
       return rs;
     },
@@ -53,6 +56,8 @@ export function meter(db: D1Database, log = false) {
     db: proxy,
     sqls,
     read: () => rows,
+    /** Sum of meta.rows_written (D1 free plan: 100k a day). */
+    written: () => written,
     maxParams: () => maxParams,
     reset: () => {
       rows = 0;

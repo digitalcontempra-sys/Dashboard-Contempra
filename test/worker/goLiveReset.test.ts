@@ -95,12 +95,12 @@ describe("go-live reset", () => {
     const dv = await one("SELECT (SELECT v FROM data_version) AS d, (SELECT v FROM board_version) AS b");
 
     // --- Reset ---
-    const mirror = await count("dockets");
+    expect(await count("dockets")).toBeGreaterThan(2_000);
     const results = await env.DB.batch(RESET.map((q) => env.DB.prepare(q)));
     const written = results.reduce((n, r) => n + (r.meta.rows_written ?? 0), 0);
-    // D1 free plan: 100k rows written a day. With its indexes and per-row triggers in place, emptying
-    // the mirror costs ~8 written rows per docket (~95k for the real ~12k); without them, one.
-    expect(written).toBeLessThan(mirror + 100);
+    // D1 free plan: 100k rows written a day. A DELETE of the mirror costs ~8 written rows per docket
+    // (~95k for the real ~12k); dropping and recreating the table costs none per docket.
+    expect(written).toBeLessThan(200);
 
     for (const t of DELETED) expect(await count(t), t).toBe(0);
     for (const t of KEPT) expect(await all(`SELECT * FROM ${t} ORDER BY 1, 2`), t).toEqual(kept[t]);
