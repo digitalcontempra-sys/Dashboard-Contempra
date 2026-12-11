@@ -113,7 +113,11 @@ describe("New Docket", () => {
     await userEvent.type(await screen.findByLabelText("Job details"), " plus vinyl");
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByRole("heading", { name: "Main Dashboard" })).toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("Docket #91488 saved.");
+    expect(
+  await screen.findByText("Docket #91488 saved.", {
+    selector: '[role="status"]'
+  })
+).toBeInTheDocument();
   });
 
   it("labour dates are picked from a calendar", async () => {
