@@ -48,6 +48,7 @@ Invoke-WithRetry "Migrations" { npx wrangler d1 migrations apply dashboard-conte
 Write-Host "`n[3/3] Building and deploying..."
 npm run build
 if ($LASTEXITCODE -ne 0) { throw "Build failed" }
-Invoke-WithRetry "Deploy" { npx wrangler deploy }
+# --keep-vars: keep variables set in the Cloudflare dashboard (ASSISTANT_WRITE_ENABLED, the WhatsApp write switch).
+Invoke-WithRetry "Deploy" { npx wrangler deploy --keep-vars }
 
 Write-Host "`nDone: https://dashboard-contempra.digitalcontempra.workers.dev" -ForegroundColor Green

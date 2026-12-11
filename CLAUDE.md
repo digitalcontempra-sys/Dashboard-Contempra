@@ -70,6 +70,7 @@ A production dashboard for **Contempra Signs** (a sign shop in Winnipeg). It sit
 - **Production roles:** Designer, Printer Roll, Printer FB, Laminate Roll, Contour Cut, Liquid Lam, Colex, Finishing / Packaging, Installer, Measure (site measurements; fields like Installer, photos too), Sub Contract (work sent out: Subcontractor ★, Work sent ★, Sent out, Expected back, Received back ★, Notes).
   - **Sub Contract:** all admins and managers have it; only an admin or manager can send work to it (server 403, hidden in Send to for Staff). It is not anyone's "own" area: a manager who only has it still gets a General card by default (`homeAreas`).
 - **Installer teams** (Team A, Team B…): Admin → Teams (`/api/teams`, tables `teams` + `team_members`). Send to → a team gives **one** Installer card to all members (`cards.team_id`, members copied into `assignee_ids`); the first to press `I'm on it` takes it and the other members get 409 `<name> is already on it.` on any move. Sheet K / Assigned / Install cell and Docket Tracking show the team name until someone starts it. Spec `2026-11-24-subcontract-and-teams-design.md`.
+- **WhatsApp Assistant** (Contempra Assistant, live pilot since 2026-12-11; see section 5 "WhatsApp Assistant"): an employee sends a WhatsApp text or voice note, a separate Worker (`contempra-assistant`) transcribes and interprets it, shows a draft, and on explicit confirmation calls this Worker's private RPC `AssistantService.createDocket`. The docket is created by the same `createDocket` engine as the portal, saved as a **New Order** (no Send to) with J = the sender's main code. Handoff report: `docs/whatsapp-assistant-handoff-2026-12-11.md`.
 
 ---
 
@@ -86,7 +87,8 @@ A production dashboard for **Contempra Signs** (a sign shop in Winnipeg). It sit
 | R2 bucket | `contempra-dockets` (binding `DOCKETS_BUCKET`): docket PDFs `dockets/<WO>.pdf`, photo thumbnails `photo-thumbs/<id>.jpg` |
 | Google account (sheet owner) | `digitalcontempra@gmail.com`, connected through OAuth in Admin → Google connection |
 | Google Cloud project | "Contempra Dashboard" (`contempra-dashboard`), OAuth app "In production" (unverified) |
-| Connected sheet **today** | **None** since the go-live reset (2026-12-09): the test data of **Workorder Books TEST** (id `11hwLecfxLJsnxqYddXubic6x8baThKgcDY1SBEFtrtM`) was deleted from D1 and R2 and `google_connection.sheet_id` cleared. Next: the real **Workorder Books** (Admin → Google connection). D1 Time Travel bookmark taken just before the reset: `000008de-00000016-0000513c-6ff693cb9e5a886de21776e54e6d1820` |
+| Connected sheet **today** | The real **Workorder Books** (connected 2026-12-09, production columns set up, first load done). Before it: **Workorder Books TEST** (id `11hwLecfxLJsnxqYddXubic6x8baThKgcDY1SBEFtrtM`), whose data was deleted from D1 and R2 in the go-live reset. D1 Time Travel bookmark taken just before the reset: `000008de-00000016-0000513c-6ff693cb9e5a886de21776e54e6d1820` |
+| WhatsApp Assistant Worker | `contempra-assistant` (edited in the Cloudflare editor, **not in this repo**; v0.5). Own D1 `contempra-assistant-db` (`pending_dockets`, `processed_messages`), Workers AI (Whisper + Llama 3.3), Meta WhatsApp Cloud API (Graph v27.0). Bindings: `DASHBOARD` (service `dashboard-contempra`, default entrypoint) and `ASSISTANT` (service `dashboard-contempra`, named entrypoint `AssistantService`): never swap them. Its secrets/vars (`META_APP_SECRET`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ALLOWED_PHONE`, `ASSISTANT_WRITE_ENABLED`) live in Cloudflare only |
 | Go-live reset | `scripts/go-live-reset.sql` (D1; keeps users, codes, teams, sessions, the Google token and the chosen Drive folders), `scripts/go-live-reset-r2.mjs collect` / `delete` (R2 keys from `scripts/go-live-r2-keys.sql`, collected before the D1 reset), `scripts/go-live-counts.sql` (row counts). It drops and recreates `dockets` (no written rows per docket); keep it in step with any migration on `dockets` (`test/worker/goLiveReset.test.ts` compares `sqlite_master`) |
 | Drive layout | Folders chosen in Admin → Google connection (Google Picker; `app_settings` `drive_dockets_folder` / `drive_photos_folder` = `{ id, name }`): `<Dockets folder>/<year>/<WO> - <FOR>.pdf` and `<Photos folder>/<year>/<WO> - <FOR> Photos/`. Without a chosen folder: the app's own `Contempra Dockets/<year>/…`. The folder is read at upload time (queue retries use the current one). Files already in Drive are never moved: a PDF is updated in place, a docket with a photo folder keeps it (AD links it). Owner's targets: "DOCKETS PORTAL" and "Photos Portal". Spec `2026-12-09-drive-folders-design.md` |
 | Google Picker | Worker secrets `GOOGLE_PICKER_API_KEY` (browser API key, Picker API only, referrer-restricted) + `GOOGLE_APP_ID` (project number), set with `scripts/set-google-picker.ps1`. `GET /api/google/picker` (admin, no-store) hands the browser `{ apiKey, appId, accessToken }`: a fresh token minted from the stored refresh token **limited to `drive.file`** (`mintScopedAccessToken`, never the Worker's cached full-scope token). `PUT /api/google/folders` checks with Drive `files.get` that it is a folder, not in a shared drive, and `canAddChildren` before saving. Photo-folder creation runs under the `drive` lock (no duplicate year folders); only a 404 on upload replaces a docket's photo folder |
@@ -131,6 +133,7 @@ src/shared/            pure rules shared by worker + web
 src/worker/
   index.ts             routes mount order + cron handler
   routes/              auth, users, staffImport, dockets, virtualDockets, cards, cardPhotos, taskCards, google, sync
+  assistant/service.ts WhatsApp Assistant: AssistantService (RPC entrypoint, exported from index.ts), resolveAssistantUser, createAssistantDocket
   cards/               service (reconcile route → cards), actions (claim/fields/continue/send back), read (My Cards, Board, history), dto, sheetSync (Q–AD + Production tab + queue)
   dockets/             service (create/edit/cancel/trash), pdf, lock (D1 lease), errors
   google/              oauth, sheets gateway, drive gateway
@@ -144,7 +147,7 @@ src/web/
   components/          Layout (nav, badge, sound toggle), DocketList, DocketDetail (tabs), DocketHistory, AreaChip/AreaLegend, BucketChip
   billing/             NonBilledTable, Pagination, exportXlsx (Non Billed Jobs)
   docket/              DocketPaper (paper replica), ProductionPanel (route editor), DocketPdf, afterSave
-migrations/            0001–0021 (D1). Add new ones as 0022_*.sql; never edit an applied one
+migrations/            0001–0023 (D1; 0022–0023 = WhatsApp Assistant). Add new ones as 0024_*.sql; never edit an applied one
 data/catalogs/         material lists: roll-print, flatbed (Print FB), laminate (Laminate Roll)
 scripts/               publish.ps1, set-google-secrets.ps1, set-google-picker.ps1, dev-setup.mjs, create-admin.mjs, import-fixture.mjs, xlsx_to_values.py, go-live-reset.sql / go-live-reset-r2.mjs / go-live-r2-keys.sql / go-live-counts.sql
 test/                  shared/ (pure), worker/ (vitest-pool-workers + fakes), web/ (jsdom + mockApi)
@@ -187,6 +190,20 @@ test/                  shared/ (pure), worker/ (vitest-pool-workers + fakes), we
   - Imported or reset accounts have `must_change_password = 1`. Until it is cleared, every API call except `/api/auth/me`, `/api/auth/change-password` and `/api/auth/logout` returns 403.
 - **Prices never reach Staff** (form costs, totals, the PDF with prices).
 
+### WhatsApp Assistant (do not break)
+
+- **Every deploy must keep `export { AssistantService } from "./assistant/service"` in `src/worker/index.ts`.** Without it the assistant's `ASSISTANT` binding breaks. Check the built output exports it before publishing.
+- **RPC contract** (`src/worker/assistant/service.ts`, `class AssistantService extends WorkerEntrypoint<Env>`). Change it only together with the WhatsApp Worker:
+  - `health()` → `{ ok, service, version, writeEnabled }`;
+  - `authorize(phone)` → `{ authorized: true, fullName, accountManager }` | `{ authorized: false, message }`;
+  - `createDocket(phone, { requestId, customer?, project, order_date, due_date?, address? })` → `{ ok: true, workOrder }` | `{ ok: false, status, message }`. Expected failures are returned, never thrown.
+  - Dates are calendar `YYYY-MM-DD`; `due_date` also accepts `RUSH`, `ASAP`, `NOW` or blank. `requestId` 1–128 of `[A-Za-z0-9_-]` (the draft UUID; retries keep it). Limits: customer 300, project 3500, address 500.
+- **Authorization** (`resolveAssistantUser`, checked again at creation): digits-only international phone, an enabled row in `assistant_users`, an active user without a forced password change, Admin or Manager, and at least one code in `user_codes` (the first becomes sheet J). The caller never chooses the user or the Account Manager.
+- **Write switch:** Worker variable `ASSISTANT_WRITE_ENABLED` (set in the Cloudflare dashboard, both Workers). Only the exact string `true` allows writes. `publish.ps1` deploys with `--keep-vars` so a publish never drops it; after any deploy check both flags with `test assistant` on WhatsApp (read-only). To pause: turn the WhatsApp Worker flag off first, then this one. Never disable normal portal creation.
+- **Creation path:** `createDocket(env, user, { form, newOrder: true }, { allowMissingCustomer: true, onWorkOrderReserved })`. `allowMissingCustomer` exists only for the RPC; no HTTP route may pass it. `onWorkOrderReserved` records the number in `assistant_requests` before Google is called; on a failed or ambiguous sheet write the `saving` reservation is kept and the request becomes `needs_review` (never reuse the number, never retry with a new `requestId`). Then `flushCardSheet` runs. No PDF is rendered by the assistant.
+- **Idempotency** (`assistant_requests`, migration 0023): `request_id` primary key, SHA-256 of the cleaned payload, `status` `processing | created | needs_review`, unique `work_order`. Same id + same user + same payload → same Work Order; anything else → 409.
+- **Phone mappings** (`assistant_users`, migration 0022): add a row only after the owner approves the phone-to-user pairing. The WhatsApp Worker still has its own single-number allowlist (`WHATSAPP_ALLOWED_PHONE`); multi-user needs its v0.6 change (`WHATSAPP_ALLOWED_PHONES`). Never put phone numbers, tokens or customer data in this repo.
+
 ---
 
 ## 6. Workflow for any change
@@ -203,7 +220,7 @@ test/                  shared/ (pure), worker/ (vitest-pool-workers + fakes), we
    5. Have a fresh reviewer check the whole branch, and fix what it finds that matters.
    6. Ask "¿Hago merge a main y publico?"
 3. **Verification before saying "done":**
-   - `npx vitest run` passes (today 748 tests).
+   - `npx vitest run` passes (today 777 tests).
    - `npm run typecheck` is clean.
    - For UI changes, check the page in the local preview, including phone width 375 px: no horizontal scroll.
 4. **Commit messages:**
@@ -248,7 +265,7 @@ powershell -ExecutionPolicy Bypass -File scripts/publish.ps1
 What `scripts/publish.ps1` does:
 1. **TOKEN_KEY.** Uploads it only the first time. The backup is in the git-ignored `.prod.vars`. Never regenerate it: that breaks the stored Google token. `-ResendKey` re-uploads the saved one.
 2. **Migrations.** Applies pending D1 migrations to production (`wrangler d1 migrations apply dashboard-contempra --remote`).
-3. **Deploy.** Runs `npm run build` + `wrangler deploy`.
+3. **Deploy.** Runs `npm run build` + `wrangler deploy --keep-vars` (keeps `ASSISTANT_WRITE_ENABLED` and any other variable set in the Cloudflare dashboard).
 
 Each network step is retried 3 times.
 
@@ -258,7 +275,8 @@ Each network step is retried 3 times.
   - When Claude Code runs the script, it may need to run **outside the sandbox**, because the sandbox can block Node's network.
   - If wrangler says you are not logged in, run `npx wrangler login` (the owner signs in in the browser), then publish again.
 - **Output noise.** PowerShell prints `NativeCommandError` lines for wrangler's stderr. They are harmless. Look for `Done: https://dashboard-contempra…` and `exit 0`.
-- **Check after publishing:** `GET /api/health` returns 200. New routes return 401 (not 404) without a session.
+- **Check after publishing:** `GET /api/health` returns 200. New routes return 401 (not 404) without a session. Then `test assistant` on WhatsApp must answer Connected / Enabled / Enabled / Authorized.
+- **Never deploy a branch that lacks `AssistantService`** (any branch cut from main before 2026-12-11). Rebase it on main first.
 
 After a publish that changed the sheet layout (Q–AD), remind the owner to press **Admin → Set up production columns**.
 
@@ -324,12 +342,18 @@ Everything below is live and pushed to `main`:
 - Task Cards (notes to self, History), installer photos (AD link), area colors;
 - calendar-only dates; material lists per area (Roll, Print FB, Laminate Roll);
 - staff accounts (imported; the owner's account has Printer Roll, Designer and Contour Cut).
+- WhatsApp Assistant pilot: `feature/whatsapp-assistant` deployed by the owner on 2026-12-11 (migrations 0022–0023, Hono 4.13.24, React Router 7.18.7), merged into `main` afterwards. One authorized sender; first real order seen in the sheet (WO 92433).
 
 - Main Dashboard sections (New Orders, Daily Complete, Upcoming), Save as New Order, migration 0012 (live 2026-11-24; no sheet layout change).
 - My Dockets + user codes (Initials), migration 0013 (live 2026-11-26; no sheet layout change). Codes `CF` and `MN` in J belong to nobody.
 - Segmented controls with a solid active pill (`Segmented`, `--seg-*` tokens; live 2026-11-26).
 
 ### Pending: owner
+
+- **WhatsApp Assistant** (handoff `docs/whatsapp-assistant-handoff-2026-12-11.md`, sections 8–9):
+  - Meta System User token (long-lived, rotation reminders) instead of the temporary token; later a company WhatsApp Business number.
+  - Multi-user: WhatsApp Worker v0.6 (`WHATSAPP_ALLOWED_PHONES`) + `assistant_users` rows for Jeff and Meinrad, after approval.
+  - Put the WhatsApp Worker source in a private repository; dependency/health alerts on a channel other than WhatsApp.
 
 0. **Drive folders (Picker)** after the `feature/drive-folders` publish:
    1. Google Cloud Console, project `contempra-dashboard`: enable **Google Picker API**; create an **API key** restricted to Websites `https://dashboard-contempra.digitalcontempra.workers.dev/*` and to the Google Picker API; note the **Project number**.
@@ -349,6 +373,9 @@ Everything below is live and pushed to `main`:
      4. Disable the old secret.
 
 ### Pending: technical (do only when the owner asks)
+
+- **Jeff's prepared rows** (agreed 2026-12-11, spec to write): the portal and the assistant fill the lowest **completely empty** prepared row above the data instead of inserting a new one; a row with a Work Order Jeff typed is his and is never used or renumbered; column F (#) is never touched; no empty row → insert at the top as today. Rows with a WO but no Customer and no Project are not shown as dockets. Needs one allocator for both writers under `withLock("sheet")`, re-read before write, and the mirror updated with the real row (not `2`).
+- `npm audit --omit=dev`: 8 findings (mostly ExcelJS 4.4.0, used only to write in the browser). Do not run `npm audit fix --force` (it downgrades ExcelJS).
 
 - **Push notifications** (sound with the phone locked or the app closed).
 - **Deferred minors:**
