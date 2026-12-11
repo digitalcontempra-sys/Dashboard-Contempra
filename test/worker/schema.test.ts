@@ -33,7 +33,7 @@ describe("schema", () => {
     }
     await env.DB.prepare("DELETE FROM users WHERE id = ?").bind(u!.id).run();
   });
-  it("task cards can be edited and a docket's notes are read by an index (0022)", async () => {
+  it("task cards can be edited and a docket's notes are read by an index (0024)", async () => {
     const cols = await env.DB.prepare("SELECT name FROM pragma_table_info('task_cards')").all<{ name: string }>();
     expect(cols.results.map((c) => c.name)).toContain("edited_at");
     const plan = await env.DB.prepare(

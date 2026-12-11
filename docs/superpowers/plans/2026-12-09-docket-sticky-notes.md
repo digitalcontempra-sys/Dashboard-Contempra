@@ -3,8 +3,8 @@
 Spec: `docs/superpowers/specs/2026-12-09-docket-sticky-notes-design.md`. Branch `feature/docket-sticky-notes`.
 TDD for every task: failing test first, then code, then the whole suite. One commit per task.
 
-## 1. Migration 0022
-- `migrations/0022_docket_sticky_notes.sql`: `task_cards.edited_at TEXT`; index
+## 1. Migration 0024
+- `migrations/0024_docket_sticky_notes.sql`: `task_cards.edited_at TEXT`; index
   `idx_task_cards_wo_status ON task_cards (work_order, status) WHERE work_order IS NOT NULL`.
 - `task_cards` already has the three `data_version` triggers (0015): nothing more needed.
 - Test: `test/worker/schema.test.ts` (column + index exist); `goLiveReset.test.ts` keeps passing.
@@ -50,5 +50,5 @@ TDD for every task: failing test first, then code, then the whole suite. One com
 - Tests: `test/web/` (docket notes, edit dialog). Preview at 375 px.
 
 ## 6. Docs + review
-- CLAUDE.md sections 2, 5 (layout v8 table), 4 directory map (0022), 12; test count.
+- CLAUDE.md sections 2, 5 (layout v8 table), 4 directory map (0024), 12; test count.
 - Fresh reviewer on the whole branch; fix what matters.

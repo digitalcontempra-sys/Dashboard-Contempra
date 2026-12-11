@@ -147,7 +147,7 @@ src/web/
   components/          Layout (nav, badge, sound toggle), DocketList, DocketDetail (tabs), DocketHistory, AreaChip/AreaLegend, BucketChip
   billing/             NonBilledTable, Pagination, exportXlsx (Non Billed Jobs)
   docket/              DocketPaper (paper replica), ProductionPanel (route editor), DocketPdf, afterSave
-migrations/            0001–0023 (D1; 0022–0023 = WhatsApp Assistant). Add new ones as 0024_*.sql; never edit an applied one
+migrations/            0001–0024 (D1; 0022–0023 = WhatsApp Assistant, 0024 = docket sticky notes). Add new ones as 0025_*.sql; never edit an applied one
 data/catalogs/         material lists: roll-print, flatbed (Print FB), laminate (Laminate Roll)
 scripts/               publish.ps1, set-google-secrets.ps1, set-google-picker.ps1, dev-setup.mjs, create-admin.mjs, import-fixture.mjs, xlsx_to_values.py, go-live-reset.sql / go-live-reset-r2.mjs / go-live-r2-keys.sql / go-live-counts.sql
 test/                  shared/ (pure), worker/ (vitest-pool-workers + fakes), web/ (jsdom + mockApi)

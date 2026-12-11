@@ -69,7 +69,7 @@ privadas (nota a uno mismo), desaparecen al dar Done y no se ven en el Sheet. Qu
 
 ## Datos
 
-- Migración `0022_docket_sticky_notes.sql`: `task_cards.edited_at TEXT`; índice
+- Migración `0024_docket_sticky_notes.sql`: `task_cards.edited_at TEXT`; índice
   `(work_order, status)` para leer las notas de un docket sin escanear; triggers `data_version` si hace
   falta para que el ETag del dashboard cambie al editar/Done.
 - `GET /api/task-cards?workOrder=` devuelve todas las notas del docket (abiertas + hechas, con autor).
