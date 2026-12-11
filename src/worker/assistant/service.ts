@@ -7,6 +7,7 @@ import { emptyForm } from "../../shared/docketForm";
 import { createDocket } from "../dockets/service";
 import { ServiceError } from "../dockets/errors";
 import { sha256Hex } from "../sheet/mapRows";
+import { flushCardSheet } from "../cards/sheetSync";
 
 // ==========================================
 // USER AUTHORIZATION
@@ -195,7 +196,12 @@ export async function createAssistantDocket(
     );
   }
 
-  if (dueDate && !isValidDate(dueDate)) {
+  const isUrgent =
+    dueDate === "RUSH" ||
+    dueDate === "ASAP" ||
+    dueDate === "NOW";
+
+  if (dueDate && !isUrgent && !isValidDate(dueDate)) {
     throw new ServiceError(
       400,
       "Invalid due date."
@@ -297,7 +303,16 @@ export async function createAssistantDocket(
     form.address = address;
     form.salesperson = identity.accountManager;
 
-    if (dueDate) {
+    if (
+      dueDate === "RUSH" ||
+      dueDate === "ASAP" ||
+      dueDate === "NOW"
+    ) {
+      form.required = {
+        kind: "text",
+        text: dueDate
+      };
+    } else if (dueDate) {
       form.required = {
         kind: "date",
         date: dueDate
@@ -395,9 +410,62 @@ export class AssistantService
       ok: true,
       service: "Contempra Assistant",
       version: "0.5",
-      writeEnabled: false
+      writeEnabled: this.env.ASSISTANT_WRITE_ENABLED === "true"
     };
   }
+
+
+  async createDocket(
+    phone: string,
+    input: AssistantDocketRequest
+  ) {
+    if (this.env.ASSISTANT_WRITE_ENABLED !== "true") {
+      return {
+        ok: false as const,
+        status: 403,
+        message: "Docket creation is currently disabled."
+      };
+    }
+
+    try {
+      const result = await createAssistantDocket(
+        this.env,
+        phone,
+        input
+      );
+
+      await flushCardSheet(
+        this.env,
+        result.workOrder
+      ).catch(() => {
+        console.error("Assistant sheet sync pending.");
+      });
+
+      return {
+        ok: true as const,
+        workOrder: result.workOrder
+      };
+
+    } catch (error) {
+      if (error instanceof ServiceError) {
+        return {
+          ok: false as const,
+          status: error.status,
+          message: error.message
+        };
+      }
+
+      console.error("Unexpected assistant service error.");
+
+      return {
+        ok: false as const,
+        status: 500,
+        message: "Manual review is required. Do not submit the request again."
+      };
+    }
+  }
+
+
 
   async authorize(phone: string) {
     const identity = await resolveAssistantUser(
