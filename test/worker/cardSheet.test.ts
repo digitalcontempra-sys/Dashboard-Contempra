@@ -40,8 +40,8 @@ beforeEach(async () => {
 afterEach(teardownCards);
 
 const setup = () => post("/api/admin/production-columns", s.admin, { confirm: "SET UP" });
-/** A row as the code sees it (A–P, Q–AD), without the STATUS column. */
-const logical = (r: unknown[]) => (s.g.sheet.rows[0][11] === "STATUS" ? [...r.slice(0, 11), ...r.slice(12)] : r);
+/** A row as the code sees it (A–P, Q–AD), without the inserted Sticky Notes / STATUS columns. */
+const logical = (r: unknown[]) => s.g.sheet.logical(r);
 const sheetRow = (wo: string) => logical(s.g.sheet.rowOf(wo)!);
 const stageCells = (wo: string) => sheetRow(wo).slice(16, 30);
 const today = new Intl.DateTimeFormat("en-US", { timeZone: "America/Winnipeg", month: "2-digit", day: "2-digit" }).format(new Date());
@@ -75,7 +75,7 @@ describe("Set up production columns", () => {
 describe("Photos column", () => {
   it("a sheet on the Q–AA layout gets the Photos header in AC", async () => {
     expect((await setup()).status).toBe(200);
-    s.g.sheet.rows[0].splice(17, 14, ...STAGE_HEADERS.slice(0, 10), "Assigned");
+    s.g.sheet.rows[0].splice(18, 14, ...STAGE_HEADERS.slice(0, 10), "Assigned");
     await env.DB.prepare("UPDATE app_settings SET value = 'v2' WHERE key = 'production_columns'").run();
     const res = await setup();
     expect(res.status).toBe(200);
@@ -102,7 +102,7 @@ describe("Contour Cut column", () => {
   it("a sheet set up before Contour Cut existed gets the new headers, keeping its legacy tab", async () => {
     expect((await setup()).status).toBe(200);
     // Simulate the first layout (Q–Z, no Contour Cut) and its settings value.
-    s.g.sheet.rows[0].splice(17, 11, "Stage", "Design", "Print Roll", "Print FB", "Laminate", "Liquid Lam", "Colex", "Finishing", "Install", "Assigned");
+    s.g.sheet.rows[0].splice(18, 11, "Stage", "Design", "Print Roll", "Print FB", "Laminate", "Liquid Lam", "Colex", "Finishing", "Install", "Assigned");
     await env.DB.prepare("UPDATE app_settings SET value = 'ready' WHERE key = 'production_columns'").run();
     const legacy = s.g.sheet.tabs["Legacy Q-Y"];
     const res = await setup();
@@ -141,7 +141,7 @@ describe("Measure column", () => {
 
   it("a sheet on the v5 layout is updated to the current layout", async () => {
     expect((await setup()).status).toBe(200);
-    s.g.sheet.rows[0].splice(17, 14, ...STAGE_HEADERS.slice(0, 10), "Assigned", "Photos");
+    s.g.sheet.rows[0].splice(18, 14, ...STAGE_HEADERS.slice(0, 10), "Assigned", "Photos");
     await env.DB.prepare("UPDATE app_settings SET value = 'v5' WHERE key = 'production_columns'").run();
     const res = await setup();
     expect(res.status).toBe(200);
@@ -161,17 +161,17 @@ describe("Sub Contract column", () => {
     expect(stageCells(d.workOrder)[12]).toBe("mgr");
   });
 
-  it("a sheet on the v6 layout is updated in place to v7, rewriting the cells from the cards", async () => {
+  it("a sheet on the v6 layout is updated in place to the current layout, rewriting the cells from the cards", async () => {
     await setup();
     await s.staffWith("gary", "measure");
     const d = await handDocket(s.manager, [{ userId: s.ids.gary, instruction: "Measure the wall" }]);
     // v6: Measure, then Assigned and Photos (no Sub Contract).
-    s.g.sheet.rows[0].splice(17, 14, ...STAGE_HEADERS.slice(0, 11), "Assigned", "Photos");
+    s.g.sheet.rows[0].splice(18, 14, ...STAGE_HEADERS.slice(0, 11), "Assigned", "Photos");
     await env.DB.prepare("UPDATE app_settings SET value = 'v6' WHERE key = 'production_columns'").run();
     const res = await setup();
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ archivedRows: 0, updated: true });
-    expect(PRODUCTION_COLUMNS_VERSION).toBe("v7");
+    expect(PRODUCTION_COLUMNS_VERSION).toBe("v8");
     expect(logical(s.g.sheet.rows[0]).slice(16, 30)).toEqual(STAGE_HEADERS);
     await retryCardSheet(env);
     expect(stageCells(d.workOrder)[10]).toBe("Active · gary");

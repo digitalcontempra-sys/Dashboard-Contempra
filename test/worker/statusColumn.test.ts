@@ -89,16 +89,18 @@ describe("STATUS column", () => {
 
   const setup = () => post("/api/admin/production-columns", s.admin, { confirm: "SET UP" });
   const row = (wo: string) => s.g.sheet.rowOf(wo)!;
+  /** K (ROLE) and STATUS of a docket. */
+  const ks = (wo: string) => [row(wo)[10], s.g.sheet.cell(wo, "STATUS")];
 
-  it("set up inserts a real STATUS column after ROLE, once", async () => {
+  it("set up inserts a real STATUS column after ROLE (in M, after Sticky Notes), once", async () => {
     expect((await setup()).status).toBe(200);
     const head = s.g.sheet.rows[0];
-    expect(head.slice(10, 13)).toEqual(["ROLE", "STATUS", "Inv"]);
-    expect(head[16]).toBe("LINK");
-    expect(head.slice(17, 31)).toEqual(STAGE_HEADERS);
+    expect(head.slice(10, 14)).toEqual(["ROLE", "Sticky Notes", "STATUS", "Inv"]);
+    expect(head[17]).toBe("LINK");
+    expect(head.slice(18, 32)).toEqual(STAGE_HEADERS);
     // The existing docket moved with it.
     expect(row("91487")[6]).toBe("Tartan Towing");
-    expect(row("91487")[11]).toBe("");
+    expect(row("91487").slice(11, 13)).toEqual(["", ""]);
 
     // Again (older version flag): no second column.
     await env.DB.prepare("UPDATE app_settings SET value = 'v4' WHERE key = 'production_columns'").run();
@@ -114,7 +116,8 @@ describe("STATUS column", () => {
     s.g.sheet.writeRange = async (a1, v) => (writes.push(a1), orig(a1, v));
     await setup();
     expect(writes).not.toContain("Contempra!L1");
-    expect(s.g.sheet.rows[0][11]).toBe("STATUS");
+    expect(writes).not.toContain("Contempra!M1");
+    expect(s.g.sheet.rows[0].slice(11, 13)).toEqual(["Sticky Notes", "STATUS"]);
   });
 
   it("a newly connected sheet without the STATUS column asks for set up again", async () => {
@@ -132,27 +135,27 @@ describe("STATUS column", () => {
     const ira = await s.staffWith("ira", "designer");
     const d = await handDocket(s.manager, [{ userId: s.ids.ira, instruction: "Logo" }]);
     const wo = d.workOrder;
-    expect(row(wo)[12]).toBe(false); // Inv checkbox, now in M
+    expect(row(wo)[13]).toBe(false); // Inv checkbox, now in N
     await flushCardSheet(env, wo);
-    expect(row(wo).slice(10, 12)).toEqual(["ira", "Starting"]);
+    expect(ks(wo)).toEqual(["ira", "Starting"]);
 
     await post(`/api/cards/${(await cardOf(wo, s.ids.ira)).id}/claim`, ira);
     await flushCardSheet(env, wo);
-    expect(row(wo).slice(10, 12)).toEqual(["ira", "In progress"]);
+    expect(ks(wo)).toEqual(["ira", "In progress"]);
 
     expect((await move(await cardOf(wo, s.ids.ira), "proof-sent", ira)).status).toBe(200);
     await flushCardSheet(env, wo);
-    expect(row(wo).slice(10, 12)).toEqual(["mgr", "Waiting for design approval"]);
+    expect(ks(wo)).toEqual(["mgr", "Waiting for design approval"]);
 
     await move(await cardOf(wo, s.ids.mgr, { creator: true }), "continue", s.manager, { to: [{ userId: s.ids.ira, instruction: "Final" }] });
     await move(await cardOf(wo, s.ids.ira), "done", ira);
     await flushCardSheet(env, wo);
-    expect(row(wo).slice(10, 12)).toEqual(["mgr", "Ready to close"]);
+    expect(ks(wo)).toEqual(["mgr", "Ready to close"]);
 
     await move(await cardOf(wo, s.ids.mgr, { creator: true }), "close", s.manager);
     await flushCardSheet(env, wo);
-    expect(row(wo).slice(10, 12)).toEqual(["mgr", "Done"]);
-    expect(row(wo)[17]).toBe("Done"); // Stage, now in R
+    expect(ks(wo)).toEqual(["mgr", "Done"]);
+    expect(row(wo)[18]).toBe("Done"); // Stage, now in S
   });
 
   it("a returned card says Returned; split holders list in the same order", async () => {
@@ -163,7 +166,7 @@ describe("STATUS column", () => {
     await move(await cardOf(d.workOrder, s.ids.ira), "continue", ira, { to: [{ userId: s.ids.cole, instruction: "Cut" }] });
     await move(await cardOf(d.workOrder, s.ids.cole), "send-back", cole, { reason: "Wrong size" });
     await flushCardSheet(env, d.workOrder);
-    expect(row(d.workOrder).slice(10, 12)).toEqual(["ira", "Returned"]);
+    expect(ks(d.workOrder)).toEqual(["ira", "Returned"]);
 
     const e = await handDocket(s.manager, [
       { userId: s.ids.cole, instruction: "Cut" },
@@ -171,7 +174,7 @@ describe("STATUS column", () => {
     ]);
     await post(`/api/cards/${(await cardOf(e.workOrder, s.ids.cole)).id}/claim`, cole);
     await flushCardSheet(env, e.workOrder);
-    expect(row(e.workOrder).slice(10, 12)).toEqual(["cole, ira", "In progress, Starting"]);
+    expect(ks(e.workOrder)).toEqual(["cole, ira", "In progress, Starting"]);
   });
 
   it("saving and editing a docket keep working after the column is inserted", async () => {

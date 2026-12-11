@@ -28,7 +28,7 @@ export type DocketQuery = {
   page?: number;
   /** My Dockets: only dockets whose J is one of these codes (upper case). An empty list matches nothing. */
   codes?: string[];
-  /** Signed-in user: adds `followed` and `myOpenNotes` to each item. */
+  /** Signed-in user: adds `followed` and `openNotes` to each item. */
   viewerId?: number;
   /** My List: only dockets the viewer follows. */
   followed?: boolean;
@@ -98,7 +98,7 @@ const PRODUCTION_DONE_SQL = `(EXISTS (SELECT 1 FROM cards c WHERE c.work_order =
 
 /** The viewer's My List flag and open pinned notes (`:me`). */
 const MARKS_SQL = `EXISTS (SELECT 1 FROM docket_follows f WHERE f.user_id = :me AND f.work_order = dockets.work_order) AS followed,
-  (SELECT count(*) FROM task_cards t WHERE t.to_user = :me AND t.work_order = dockets.work_order AND t.status = 'open') AS my_open_notes`;
+  (SELECT count(*) FROM task_cards t WHERE t.work_order = dockets.work_order AND t.status = 'open') AS open_notes`;
 
 const HISTORY_ORDER = `ORDER BY ${WO_DESC}`;
 
@@ -161,7 +161,7 @@ function toSummary(r: Row, today: string): DocketSummary {
     areas: typeof r.areas === "string" ? sortAreas(r.areas.split(",")) : [],
     productionDone: r.production_done === 1,
     holders: parseHolders(r.holders),
-    ...(r.followed === undefined ? {} : { followed: r.followed === 1, myOpenNotes: Number(r.my_open_notes) || 0 }),
+    ...(r.followed === undefined ? {} : { followed: r.followed === 1, openNotes: Number(r.open_notes) || 0 }),
   };
 }
 

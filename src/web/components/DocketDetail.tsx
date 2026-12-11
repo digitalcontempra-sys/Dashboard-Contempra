@@ -119,7 +119,7 @@ export function DocketDetail({ workOrder, onClose }: { workOrder: string; onClos
           </div>
           {d && d.followed !== undefined && (
             <div className="flex shrink-0 gap-1.5">
-              <NoteButton workOrder={workOrder} count={d.myOpenNotes ?? 0} size="md" />
+              <NoteButton workOrder={workOrder} count={d.openNotes ?? 0} size="md" />
               <FollowButton workOrder={workOrder} followed={d.followed} size="md" />
             </div>
           )}
@@ -153,7 +153,7 @@ export function DocketDetail({ workOrder, onClose }: { workOrder: string; onClos
           {d && managers && tab === "history" && <DocketHistory workOrder={workOrder} />}
           {d && tab === "details" && (
             <>
-              <DocketNotes workOrder={workOrder} count={d.myOpenNotes ?? 0} />
+              <DocketNotes workOrder={workOrder} count={d.openNotes ?? 0} />
               <dl className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                 <Fact label="Account Manager" value={d.accountManager} />
                 <Fact label="Due Date" value={d.dueIso || d.dueRaw ? dueLabel(d.dueIso, d.dueRaw) : null} />

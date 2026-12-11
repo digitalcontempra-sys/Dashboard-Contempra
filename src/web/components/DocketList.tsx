@@ -29,7 +29,7 @@ function DocketTile({ d, onOpen, extra, showStatus }: { d: Item; onOpen: (wo: st
         className="tile force-light group peer"
         aria-label={`Work order ${d.workOrder}, ${d.customer ?? "no customer"}`}
       >
-      <div className={`flex items-center gap-1.5 ${marks ? (d.myOpenNotes ? "pr-[4.75rem]" : "pr-[3.75rem]") : ""}`}>
+      <div className={`flex items-center gap-1.5 ${marks ? (d.openNotes ? "pr-[4.75rem]" : "pr-[3.75rem]") : ""}`}>
         <span className="font-mono text-[11px] font-semibold tracking-tight text-text-3 tabular-nums">#{d.workOrder}</span>
         {d.accountManager && (
           <span className="rounded-md bg-surface-2 px-1.5 py-px text-[10px] font-bold text-text-2" title="Account Manager">
@@ -69,7 +69,7 @@ function DocketTile({ d, onOpen, extra, showStatus }: { d: Item; onOpen: (wo: st
       {/* My List + pinned notes: siblings over the tile's corner (no nested buttons); they lift with it. */}
       {marks && (
         <div className="absolute top-2.5 right-2.5 z-10 flex gap-1 transition-transform duration-[260ms] peer-hover:-translate-y-[3px] peer-focus-visible:-translate-y-[3px]">
-          <NoteButton workOrder={d.workOrder} count={d.myOpenNotes ?? 0} />
+          <NoteButton workOrder={d.workOrder} count={d.openNotes ?? 0} />
           <FollowButton workOrder={d.workOrder} followed={d.followed!} />
         </div>
       )}

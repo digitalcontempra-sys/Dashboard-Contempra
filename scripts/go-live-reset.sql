@@ -91,9 +91,9 @@ DELETE FROM locks;
 DELETE FROM task_cards;
 DELETE FROM docket_follows;
 
--- 5. Sheet-tied settings. Set up production columns writes production_columns and status_column
+-- 5. Sheet-tied settings. Set up production columns writes production_columns, status_column and notes_column
 --    again on the real sheet; account_managers is a cache of the mirror. Drive folders stay.
-DELETE FROM app_settings WHERE key IN ('production_columns', 'status_column', 'account_managers', 'sync_batch');
+DELETE FROM app_settings WHERE key IN ('production_columns', 'status_column', 'notes_column', 'account_managers', 'sync_batch');
 
 -- 6. Forget the TEST sheet (the cron would copy it back within 5 minutes). Account, token and
 --    status stay: Admin -> Google connection asks only for the real sheet URL.

@@ -6,7 +6,8 @@ import { withLock } from "../dockets/lock";
 import { locateRow, readRow, SHEET_LOCK, upsertMirror } from "../dockets/service";
 import type { Env } from "../env";
 import { getGateways, getRawGateways } from "../google/gateways";
-import { markStatusColumn, STATUS_HEADER, STATUS_KEY } from "../sheet/layout";
+import { INSERT_INDEX, markNotesColumn, markStatusColumn, STATUS_HEADER, STATUS_KEY, STICKY_NOTES_HEADER, STICKY_NOTES_KEY } from "../sheet/layout";
+import { stickyNotesCell, type SheetNote } from "../../shared/stickyNotes";
 import { tabRef, type RowCells } from "../google/sheets";
 
 /** Q..AD. Bump PRODUCTION_COLUMNS_VERSION whenever this layout changes. */
@@ -32,8 +33,11 @@ export const STAGE_HEADERS = [
  * v5: a real STATUS column is inserted after ROLE (see sheet/layout.ts).
  * v6: a Measure column after Install (Assigned moves to AB, Photos to AC).
  * v7: a Sub Contract column after Measure (Assigned moves to AC, Photos to AD).
+ * v8: a real Sticky Notes column inserted in L (STATUS moves to M); Q–AD unchanged.
  */
-export const PRODUCTION_COLUMNS_VERSION = "v7";
+export const PRODUCTION_COLUMNS_VERSION = "v8";
+/** The last layout whose Q–AD equals today's: upgrading from it only inserts the Sticky Notes column. */
+const SAME_STAGE_COLUMNS = "v7";
 export const PRODUCTION_HEADERS = [
   "Work Order",
   "Job",
@@ -68,6 +72,19 @@ export function trackingLine(name: string, kind: string, iso: string): string {
   return `${name} - ${kind} - ${p.month} ${p.day} ${p.year} - ${p.hour}:${p.minute} ${String(p.dayPeriod).toUpperCase()}`;
 }
 /** Sheet columns R..AB, one per area, in role order; AC is Assigned. */
+/** The docket's sticky notes (Task Cards pinned to it), for the Sticky Notes cell. */
+async function docketNotes(db: D1Database, wo: string): Promise<SheetNote[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT t.id, t.note, t.status, t.created_at AS createdAt, t.done_at AS doneAt, u.full_name AS authorName,
+         (SELECT c.code FROM user_codes c WHERE c.user_id = t.from_user ORDER BY c.sort LIMIT 1) AS code
+       FROM task_cards t JOIN users u ON u.id = t.from_user WHERE t.work_order = ?`,
+    )
+    .bind(wo)
+    .all<SheetNote>();
+  return results;
+}
+
 const AREA_COLS = ["R", "S", "T", "U", "V", "W", "X", "Y", "Z", "AA", "AB"];
 const RETRY_BATCH = 20;
 
@@ -411,7 +428,13 @@ export async function flushCardSheet(env: Env, wo: string): Promise<void> {
         )
         .bind(wo)
         .first<{ name: string }>();
-      await sheet.updateCells(row, { ...stageRowCells(cards, names, q, newOrder?.name ?? null), ...(hasPhotos ? {} : { AD: "" }) });
+      const notes = { [STICKY_NOTES_KEY]: stickyNotesCell(await docketNotes(db, wo)) };
+      // A docket without cards that is not a New Order is queued only for its notes: its Q–AD stay as they are.
+      const onlyNotes = !cards.length && !newOrder;
+      await sheet.updateCells(
+        row,
+        onlyNotes ? notes : { ...stageRowCells(cards, names, q, newOrder?.name ?? null), ...(hasPhotos ? {} : { AD: "" }), ...notes },
+      );
       if (hasPhotos) {
         // A clickable "Photos (n)" that opens the docket's Drive folder (a formula, so it is written USER_ENTERED).
         const link = String(photos!.link).replace(/"/g, "");
@@ -495,18 +518,24 @@ export async function setupProductionColumns(env: Env, _user: SessionUser): Prom
   const db = env.DB;
   const setting = await db.prepare("SELECT value FROM app_settings WHERE key = 'production_columns'").first<{ value: string }>();
   const archivedRows = await withLock(db, SHEET_LOCK, async () => {
-    // A real STATUS column after ROLE, inserted once (a sheet that already has it is left as is).
+    // Real columns after ROLE, each inserted once (a sheet that already has one is left as is):
+    // Sticky Notes in L, STATUS in M. A v5–v7 sheet already has STATUS in L; it moves to M by itself.
     const raw = getRawGateways(env).sheet;
-    const l1 = (await raw.readRange("Contempra!L1:L1"))[0]?.[0];
-    const inserted = String(l1 ?? "").trim() !== STATUS_HEADER;
-    if (inserted) {
-      await raw.insertColumn(11, STATUS_HEADER);
-    }
+    const lm = (await raw.readRange("Contempra!L1:M1"))[0] ?? [];
+    const h = (i: number) => String(lm[i] ?? "").trim();
+    const hasNotes = h(0) === STICKY_NOTES_HEADER;
+    const hasStatus = h(hasNotes ? 1 : 0) === STATUS_HEADER;
+    if (!hasStatus) await raw.insertColumn(INSERT_INDEX + (hasNotes ? 1 : 0), STATUS_HEADER);
+    if (!hasNotes) await raw.insertColumn(INSERT_INDEX, STICKY_NOTES_HEADER);
+    const inserted = !hasStatus || !hasNotes;
     await markStatusColumn(db);
+    await markNotesColumn(db);
     const sheet = getGateways(env).sheet; // speaks the original letters from here on
     const head = await sheet.readRange("Contempra!Q1:AD1");
     if (String(head[0]?.[0] ?? "").trim() === "Stage") {
       if (!inserted && setting?.value === PRODUCTION_COLUMNS_VERSION) throw new ServiceError(409, "Production columns are already set up.");
+      // Same Q–AD as today (v7 -> v8): only the Sticky Notes column was new; the stage cells stay.
+      if (setting?.value === SAME_STAGE_COLUMNS || setting?.value === PRODUCTION_COLUMNS_VERSION) return "notes" as const;
       // Older layout: the stage cells are rewritten from the cards by the flushes queued below.
       await sheet.clearColumns("Q", "AD", 2);
       await sheet.writeRange("Contempra!Q1", [STAGE_HEADERS]);
@@ -535,12 +564,15 @@ export async function setupProductionColumns(env: Env, _user: SessionUser): Prom
     .bind(PRODUCTION_COLUMNS_VERSION)
     .run();
   const now = new Date().toISOString();
+  // Dockets with notes get their Sticky Notes cell; a full rewrite also redoes every docket with cards.
+  const notes = "SELECT t.work_order FROM task_cards t JOIN dockets d ON d.work_order = t.work_order WHERE t.work_order IS NOT NULL";
   await db
     .prepare(
-      `INSERT INTO card_sheet_queue (work_order, queued_at) SELECT DISTINCT work_order, ? FROM cards WHERE true
+      `INSERT INTO card_sheet_queue (work_order, queued_at)
+       SELECT work_order, ? FROM (${archivedRows === "notes" ? notes : `SELECT work_order FROM cards UNION ${notes}`}) WHERE true
        ON CONFLICT (work_order) DO NOTHING`,
     )
     .bind(now)
     .run();
-  return archivedRows === null ? { archivedRows: 0, updated: true } : { archivedRows };
+  return archivedRows === null || archivedRows === "notes" ? { archivedRows: 0, updated: true } : { archivedRows };
 }

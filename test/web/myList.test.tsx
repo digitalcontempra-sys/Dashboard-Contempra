@@ -24,7 +24,7 @@ const item = (over: Record<string, unknown> = {}) => ({
   readySince: null,
   overdue: false,
   followed: false,
-  myOpenNotes: 0,
+  openNotes: 0,
   ...over,
 });
 const detail = (over: Record<string, unknown> = {}) => ({
@@ -48,6 +48,7 @@ const note = (over: Partial<TaskCardDTO> = {}): TaskCardDTO => ({
   from: { id: managerUser.id, name: managerUser.fullName },
   to: { id: managerUser.id, name: managerUser.fullName },
   note: "Ask about the vinyl colour",
+  editedAt: null,
   due: { kind: "none" },
   bucket: "no_due_date",
   status: "open",
@@ -135,15 +136,15 @@ describe("Notes pinned to a docket", () => {
   });
 
   it("a tile with my open notes shows the yellow mark with the count", async () => {
-    dashboard([item({ myOpenNotes: 2 })]);
+    dashboard([item({ openNotes: 2 })]);
     renderApp("/dashboard");
     const btn = await screen.findByRole("button", { name: "Add a note to #91487 (2 open notes)" });
     expect(btn).toHaveTextContent("2");
   });
 
   it("the detail shows my notes as stickies with Done", async () => {
-    const { calls } = dashboard([item({ myOpenNotes: 1 })], {
-      "GET /api/dockets/91487": () => detail({ myOpenNotes: 1 }),
+    const { calls } = dashboard([item({ openNotes: 1 })], {
+      "GET /api/dockets/91487": () => detail({ openNotes: 1 }),
       "GET /api/task-cards": (u) => (u.searchParams.get("workOrder") === "91487" ? [note()] : []),
       "POST /api/task-cards/7/done": () => ({ ok: true }),
     });

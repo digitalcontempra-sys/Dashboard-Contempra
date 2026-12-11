@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { afterEach, describe, expect, it } from "vitest";
 import { PRODUCTION_COLUMNS_VERSION } from "../../src/worker/cards/sheetSync";
 import { __setTestGateways } from "../../src/worker/google/gateways";
-import { layoutReader, statusColumnOn } from "../../src/worker/sheet/layout";
+import { layoutReader, sheetLayout } from "../../src/worker/sheet/layout";
 import { runIncrementalSync } from "../../src/worker/sync/incremental";
 import { cardOf, handDocket, post, setupCards, teardownCards } from "./cardHelpers";
 import { fakeGateways } from "./fakeGoogle";
@@ -135,9 +135,9 @@ describe("go-live reset", () => {
     expect((await post("/api/admin/production-columns", s.admin, { confirm: "SET UP" })).status).toBe(200);
     expect(await one("SELECT value FROM app_settings WHERE key = 'production_columns'")).toEqual({ value: PRODUCTION_COLUMNS_VERSION });
     expect(await one("SELECT value FROM app_settings WHERE key = 'status_column'")).toEqual({ value: "real-sheet" });
-    expect(real.sheet.rows[0][11]).toBe("STATUS");
-    // Sync now (the route reads Google directly; same reader over the fake sheet, STATUS column dropped).
-    const synced = await runIncrementalSync(env, layoutReader((a1) => real.sheet.readRange(a1), () => statusColumnOn(env.DB)));
+    expect(real.sheet.rows[0].slice(11, 13)).toEqual(["Sticky Notes", "STATUS"]);
+    // Sync now (the route reads Google directly; same reader over the fake sheet, inserted columns dropped).
+    const synced = await runIncrementalSync(env, layoutReader((a1) => real.sheet.readRange(a1), () => sheetLayout(env.DB)));
     expect(synced.ok).toBe(true);
     expect(await all("SELECT work_order, customer FROM dockets ORDER BY work_order")).toEqual([
       { work_order: "92001", customer: "Real Customer" },

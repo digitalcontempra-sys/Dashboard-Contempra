@@ -20,6 +20,7 @@ const task = (over: Partial<TaskCardDTO> = {}): TaskCardDTO => ({
   from: { id: 9, name: "Seb Bastian" },
   to: { id: staffUser.id, name: staffUser.fullName },
   note: "Call the vendor about the banner stand",
+  editedAt: null,
   due: { kind: "today" },
   bucket: "rush_today",
   status: "open",

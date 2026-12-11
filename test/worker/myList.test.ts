@@ -62,24 +62,25 @@ describe("My List", () => {
     expect((await list("list=1", s.manager)).total).toBe(0);
   });
 
-  it("each item says if I follow it and how many open notes I have on it", async () => {
+  it("each item says if I follow it and how many open notes it has, from anyone", async () => {
     await follow("401", s.manager);
     await note(s.manager, { toUserId: s.ids.mgr, workOrder: "401" });
-    await note(s.manager, { toUserId: s.ids.mgr, workOrder: "401" });
+    const done = await json<TaskCardDTO>(await note(s.manager, { toUserId: s.ids.mgr, workOrder: "401" }));
+    await post(`/api/task-cards/${done.id}/done`, s.manager, {});
     await note(s.admin, { toUserId: s.ids.boss, workOrder: "401" });
     const mine = (await list("", s.manager)).items.find((i) => i.workOrder === "401")!;
-    expect(mine).toMatchObject({ followed: true, myOpenNotes: 2 });
+    expect(mine).toMatchObject({ followed: true, openNotes: 2 });
     const other = (await list("", s.manager)).items.find((i) => i.workOrder === "404")!;
-    expect(other).toMatchObject({ followed: false, myOpenNotes: 0 });
+    expect(other).toMatchObject({ followed: false, openNotes: 0 });
     const boss = (await list("", s.admin)).items.find((i) => i.workOrder === "401")!;
-    expect(boss).toMatchObject({ followed: false, myOpenNotes: 1 });
+    expect(boss).toMatchObject({ followed: false, openNotes: 2 });
     const detail = await json<DocketDetail>(await api("/api/dockets/401", { cookie: s.manager }));
-    expect(detail).toMatchObject({ followed: true, myOpenNotes: 2 });
+    expect(detail).toMatchObject({ followed: true, openNotes: 2 });
   });
 });
 
 describe("Notes pinned to a docket", () => {
-  it("are notes to self with the work order, listed per docket, and leave when done", async () => {
+  it("are notes to self with the work order, listed per docket, and stay there when done", async () => {
     const t = await json<TaskCardDTO>(await note(s.manager, { toUserId: s.ids.mgr, workOrder: "401" }));
     expect(t.workOrder).toBe("401");
     await note(s.manager, { toUserId: s.ids.mgr });
@@ -88,8 +89,10 @@ describe("Notes pinned to a docket", () => {
     const inbox = await json<TaskCardDTO[]>(await api("/api/task-cards", { cookie: s.manager }));
     expect(inbox.find((x) => x.id === t.id)?.workOrder).toBe("401");
     await post(`/api/task-cards/${t.id}/done`, s.manager, {});
-    expect(await json(await api("/api/task-cards?workOrder=401", { cookie: s.manager }))).toEqual([]);
-    expect((await list("", s.manager)).items.find((i) => i.workOrder === "401")?.myOpenNotes).toBe(0);
+    const after = await json<TaskCardDTO[]>(await api("/api/task-cards?workOrder=401", { cookie: s.manager }));
+    expect(after.map((x) => [x.id, x.status])).toEqual([[t.id, "done"]]);
+    expect(after[0].doneAt).toBeTruthy();
+    expect((await list("", s.manager)).items.find((i) => i.workOrder === "401")?.openNotes).toBe(0);
   });
 
   it("cannot be sent to someone else", async () => {
@@ -124,8 +127,31 @@ describe("Notes pinned to a docket", () => {
     expect(inbox.find((x) => x.id === t.id)?.workOrder).toBeNull();
   });
 
-  it("other people's notes are never listed for me", async () => {
-    await note(s.admin, { toUserId: s.ids.boss, workOrder: "401" });
-    expect(await json(await api("/api/task-cards?workOrder=401", { cookie: s.manager }))).toEqual([]);
+  it("every manager sees every note of the docket with its author: open newest first, then done latest first", async () => {
+    const a = await json<TaskCardDTO>(await note(s.admin, { toUserId: s.ids.boss, workOrder: "401", note: "first" }));
+    const b = await json<TaskCardDTO>(await note(s.manager, { toUserId: s.ids.mgr, workOrder: "401", note: "second" }));
+    const c = await json<TaskCardDTO>(await note(s.manager, { toUserId: s.ids.mgr, workOrder: "401", note: "third" }));
+    await post(`/api/task-cards/${a.id}/done`, s.admin, {});
+    const listed = await json<TaskCardDTO[]>(await api("/api/task-cards?workOrder=401", { cookie: s.manager }));
+    expect(listed.map((x) => x.id)).toEqual([c.id, b.id, a.id]);
+    expect(listed[2]).toMatchObject({ status: "done", from: { id: s.ids.boss }, note: "first" });
+  });
+
+  it("only their author can mark Done, delete or edit them", async () => {
+    const t = await json<TaskCardDTO>(await note(s.admin, { toUserId: s.ids.boss, workOrder: "401" }));
+    for (const res of [
+      await post(`/api/task-cards/${t.id}/done`, s.manager, {}),
+      await api(`/api/task-cards/${t.id}`, { method: "DELETE", cookie: s.manager }),
+      await api(`/api/task-cards/${t.id}`, { method: "PUT", cookie: s.manager, json: { note: "mine now", dueKind: "none" } }),
+    ]) {
+      expect(res.status).toBe(403);
+      expect(await errorOf(res)).toBe("This note is not yours.");
+    }
+  });
+
+  it("are not listed for Staff", async () => {
+    const staff = await s.staffWith("ira", "designer");
+    const res = await api("/api/task-cards?workOrder=401", { cookie: staff });
+    expect(res.status).toBe(403);
   });
 });

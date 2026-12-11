@@ -1,9 +1,11 @@
 import { Hono, type Context } from "hono";
 import { TASK_NOTE_MAX, taskBucket, type TaskDue, type TaskDueKind } from "../../shared/taskCards";
 import { todayInBusinessTz } from "../../shared/rules";
+import { orderNotes } from "../../shared/stickyNotes";
 import type { TaskCardDTO, TaskHistoryPage } from "../../shared/types";
 import type { AppEnv } from "../app";
 import { requireAuth } from "../auth/sessions";
+import { flushCardSheet, queueCardSheet } from "../cards/sheetSync";
 
 type Row = {
   id: number;
@@ -20,6 +22,7 @@ type Row = {
   done_at: string | null;
   done_seen_at: string | null;
   work_order: string | null;
+  edited_at: string | null;
 };
 
 const SELECT = `SELECT t.*, uf.full_name AS from_name, ut.full_name AS to_name FROM task_cards t
@@ -45,6 +48,7 @@ function toDto(r: Row, viewer: { id: number; accessLevel: string }, today: strin
     doneAt: r.done_at,
     isNew: inbox ? r.status === "open" && !r.seen_at : r.status === "done" && !r.done_seen_at,
     workOrder: seesDockets ? (r.work_order ?? null) : null,
+    editedAt: r.edited_at ?? null,
   };
 }
 
@@ -56,20 +60,35 @@ taskCardRoutes.use("/task-cards", requireAuth);
 taskCardRoutes.use("/task-cards/*", requireAuth);
 
 const bad = (c: Context<AppEnv>, msg: string) => c.json({ error: msg }, 400);
+const isManager = (u: { accessLevel: string }) => u.accessLevel === "admin" || u.accessLevel === "manager";
+
+/** A docket note changed: rewrite the docket's Sticky Notes cell (D1 queue first, Google in the background). */
+async function queueNotes(c: Context<AppEnv>, wo: string | null): Promise<void> {
+  if (!wo) return;
+  await queueCardSheet(c.env.DB, wo);
+  c.executionCtx.waitUntil(flushCardSheet(c.env, wo));
+}
+
+/** Text and due date of a new or edited Task Card, or the 400 message. */
+function readNote(note: unknown, kindIn: unknown, dateIn: unknown): { note: string; kind: TaskDueKind; date: string | null } | string {
+  const text = typeof note === "string" ? note.trim() : "";
+  if (!text || text.length > TASK_NOTE_MAX) return "Write a note (up to 1000 characters).";
+  const kind = KINDS.includes(kindIn as TaskDueKind) ? (kindIn as TaskDueKind) : "none";
+  if (kind === "date" && !isIsoDate(dateIn)) return "Choose a valid date.";
+  return { note: text, kind, date: kind === "date" ? (dateIn as string) : null };
+}
 
 taskCardRoutes.post("/task-cards", async (c) => {
   const me = c.get("user");
   const b = await c.req
     .json<{ toUserId?: unknown; note?: unknown; due?: { kind?: unknown; date?: unknown }; workOrder?: unknown }>()
     .catch(() => ({}) as Record<string, never>);
-  const note = typeof b.note === "string" ? b.note.trim() : "";
-  if (!note || note.length > TASK_NOTE_MAX) return bad(c, "Write a note (up to 1000 characters).");
+  const input = readNote(b.note, b.due?.kind, b.due?.date);
+  if (typeof input === "string") return bad(c, input);
   const to = Number.isInteger(b.toUserId)
     ? await c.env.DB.prepare("SELECT id FROM users WHERE id = ? AND active = 1").bind(b.toUserId).first<{ id: number }>()
     : null;
   if (!to) return bad(c, "Choose someone to send it to.");
-  const kind = KINDS.includes(b.due?.kind as TaskDueKind) ? (b.due!.kind as TaskDueKind) : "none";
-  if (kind === "date" && !isIsoDate(b.due?.date)) return bad(c, "Choose a valid date.");
   // A note pinned to a docket: only to self, only for people who see the Main Dashboard.
   if (b.workOrder !== undefined && b.workOrder !== null && (typeof b.workOrder !== "string" || !b.workOrder.trim())) {
     return bad(c, "Invalid work order.");
@@ -77,7 +96,7 @@ taskCardRoutes.post("/task-cards", async (c) => {
   const workOrder = typeof b.workOrder === "string" ? b.workOrder.trim() : null;
   if (workOrder) {
     if (to.id !== me.id) return bad(c, "A docket note is a note to self.");
-    if (me.accessLevel !== "admin" && me.accessLevel !== "manager") return c.json({ error: "Only managers can add notes to a docket." }, 403);
+    if (!isManager(me)) return c.json({ error: "Only managers can add notes to a docket." }, 403);
     const exists = await c.env.DB.prepare("SELECT 1 FROM dockets WHERE work_order = ?").bind(workOrder).first();
     if (!exists) return c.json({ error: "Work order not found" }, 404);
   }
@@ -86,8 +105,9 @@ taskCardRoutes.post("/task-cards", async (c) => {
   const row = await c.env.DB.prepare(
     `INSERT INTO task_cards (from_user, to_user, note, due_kind, due_date, created_at, seen_at, work_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
   )
-    .bind(me.id, to.id, note, kind, kind === "date" ? b.due!.date : null, now, to.id === me.id ? now : null, workOrder)
+    .bind(me.id, to.id, input.note, input.kind, input.date, now, to.id === me.id ? now : null, workOrder)
     .first<{ id: number }>();
+  await queueNotes(c, workOrder);
   const full = await c.env.DB.prepare(`${SELECT} WHERE t.id = ?`).bind(row!.id).first<Row>();
   return c.json(toDto(full!, me, todayInBusinessTz(new Date())));
 });
@@ -97,11 +117,10 @@ taskCardRoutes.get("/task-cards", async (c) => {
   const today = todayInBusinessTz(new Date());
   const wo = c.req.query("workOrder");
   if (wo) {
-    // My open notes pinned to one docket.
-    const { results } = await c.env.DB.prepare(`${SELECT} WHERE t.to_user = ? AND t.work_order = ? AND t.status = 'open' ORDER BY t.created_at`)
-      .bind(me.id, wo)
-      .all<Row>();
-    return c.json(results.map((r) => toDto(r, me, today)));
+    // Every note pinned to one docket, any author: open ones first, then done ones.
+    if (!isManager(me)) return c.json({ error: "Only managers can see docket notes." }, 403);
+    const { results } = await c.env.DB.prepare(`${SELECT} WHERE t.work_order = ?`).bind(wo).all<Row>();
+    return c.json(orderNotes(results.map((r) => toDto(r, me, today))));
   }
   if (c.req.query("box") === "sent") {
     const since = new Date(Date.now() - SENT_DAYS * 86_400_000).toISOString();
@@ -154,10 +173,19 @@ taskCardRoutes.post("/task-cards/:id/seen", async (c) => {
   return c.json({ ok: true });
 });
 
+/** 403 unless the viewer may act on this task: a docket note only by its author. */
+function notYours(c: Context<AppEnv>, t: Row, owner: number) {
+  const me = c.get("user").id;
+  if (t.work_order && t.from_user !== me) return c.json({ error: "This note is not yours." }, 403);
+  if (owner !== me) return c.json({ error: "This task is not yours." }, 403);
+  return null;
+}
+
 taskCardRoutes.post("/task-cards/:id/done", async (c) => {
   const t = await load(c);
   if (!t) return c.json({ error: "Task not found" }, 404);
-  if (t.to_user !== c.get("user").id) return c.json({ error: "This task is not yours." }, 403);
+  const denied = notYours(c, t, t.to_user);
+  if (denied) return denied;
   const now = new Date().toISOString();
   const r = await c.env.DB.prepare(
     // A note to self raises no "done" alert: the sender is the one who finished it.
@@ -167,14 +195,40 @@ taskCardRoutes.post("/task-cards/:id/done", async (c) => {
     .bind(now, t.id)
     .run();
   if (r.meta.changes === 0) return c.json({ error: "This task is already done." }, 409);
+  await queueNotes(c, t.work_order);
   return c.json({ ok: true });
 });
 
 taskCardRoutes.delete("/task-cards/:id", async (c) => {
   const t = await load(c);
   if (!t) return c.json({ error: "Task not found" }, 404);
-  if (t.from_user !== c.get("user").id) return c.json({ error: "This task is not yours." }, 403);
+  const denied = notYours(c, t, t.from_user);
+  if (denied) return denied;
   const r = await c.env.DB.prepare("DELETE FROM task_cards WHERE id = ? AND status = 'open'").bind(t.id).run();
   if (r.meta.changes === 0) return c.json({ error: "Only open tasks can be deleted." }, 409);
+  await queueNotes(c, t.work_order);
   return c.json({ ok: true });
+});
+
+/** The creator edits an open Task Card. One for someone else becomes new again for them. */
+taskCardRoutes.put("/task-cards/:id", async (c) => {
+  const t = await load(c);
+  if (!t) return c.json({ error: "Task not found" }, 404);
+  const denied = notYours(c, t, t.from_user);
+  if (denied) return denied;
+  const b = await c.req.json<{ note?: unknown; dueKind?: unknown; dueDate?: unknown }>().catch(() => ({}) as Record<string, never>);
+  const input = readNote(b.note, b.dueKind, b.dueDate);
+  if (typeof input === "string") return bad(c, input);
+  const now = new Date().toISOString();
+  const r = await c.env.DB.prepare(
+    `UPDATE task_cards SET note = ?1, due_kind = ?2, due_date = ?3, edited_at = ?4,
+       seen_at = CASE WHEN from_user = to_user THEN seen_at ELSE NULL END WHERE id = ?5 AND status = 'open'`,
+  )
+    .bind(input.note, input.kind, input.date, now, t.id)
+    .run();
+  if (r.meta.changes === 0) return c.json({ error: "Only open tasks can be edited." }, 409);
+  await queueNotes(c, t.work_order);
+  const me = c.get("user");
+  const full = await c.env.DB.prepare(`${SELECT} WHERE t.id = ?`).bind(t.id).first<Row>();
+  return c.json(toDto(full!, me, todayInBusinessTz(new Date())));
 });

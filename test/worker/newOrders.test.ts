@@ -91,9 +91,8 @@ describe("Save as New Order", () => {
     await s.staffWith("seb", "printer_fb");
     const d = (await (await newOrder()).json()) as VirtualDocketDTO;
     await flushCardSheet(env, d.workOrder);
-    expect(s.g.sheet.rows[0][11]).toBe("STATUS");
-    let r = s.g.sheet.rowOf(d.workOrder)!;
-    expect([r[10], r[11]]).toEqual(["mgr", "Waiting for more info"]);
+    const ks = (wo: string) => [s.g.sheet.rowOf(wo)![10], s.g.sheet.cell(wo, "STATUS")];
+    expect(ks(d.workOrder)).toEqual(["mgr", "Waiting for more info"]);
 
     await put(`/api/virtual-dockets/${d.workOrder}`, s.manager, {
       form: docketForm({ body: NOTE }),
@@ -101,7 +100,6 @@ describe("Save as New Order", () => {
       handoff: [{ userId: s.ids.seb, instruction: "Cut" }],
     });
     await flushCardSheet(env, d.workOrder);
-    r = s.g.sheet.rowOf(d.workOrder)!;
-    expect([r[10], r[11]]).toEqual(["seb", "Starting"]);
+    expect(ks(d.workOrder)).toEqual(["seb", "Starting"]);
   });
 });

@@ -114,7 +114,7 @@ describe("sending a docket to a team", () => {
     const d = await handDocket(s.manager, toTeam() as never);
     await flushCardSheet(env, d.workOrder);
     const raw = s.g.sheet.rowOf(d.workOrder)!;
-    const row = s.g.sheet.rows[0][11] === "STATUS" ? [...raw.slice(0, 11), ...raw.slice(12)] : raw;
+    const row = s.g.sheet.logical(raw);
     expect(row[10]).toBe("Team B");
     expect(row[16 + STAGE_HEADERS.indexOf("Assigned")]).toBe("Team B");
     expect(row[16 + STAGE_HEADERS.indexOf("Install")]).toBe("Active · Team B");

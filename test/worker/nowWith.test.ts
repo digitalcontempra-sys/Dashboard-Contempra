@@ -197,11 +197,7 @@ describe("sheet", () => {
     String(t.g.sheet.tabs[TRACKING_TAB].find((x) => String(x[0]) === wo)![2])
       .split("\n")
       .map((l) => l.replace(WHEN, ""));
-  const logical = (r: unknown[]) => (t.g.sheet.rows[0][11] === "STATUS" ? [...r.slice(0, 11), ...r.slice(12)] : r);
-  const status = (wo: string) => {
-    const r = t.g.sheet.rowOf(wo)!;
-    return [logical(r)[10], r[11]];
-  };
+  const status = (wo: string) => [t.g.sheet.rowOf(wo)![10], t.g.sheet.cell(wo, "STATUS")];
 
   it("Docket Tracking, K + STATUS and the Production tab follow reassign, take back and send", async () => {
     await setup();
@@ -222,6 +218,6 @@ describe("sheet", () => {
     ]);
     const prod = t.g.sheet.tabs["Production"].find((r) => String(r[0]) === wo && r[3] === "Printer FB")!;
     expect(prod[5]).toBe("Taken back");
-    expect(logical(t.g.sheet.rowOf(wo)!)[19]).toBe("Taken back");
+    expect(t.g.sheet.logical(t.g.sheet.rowOf(wo)!)[19]).toBe("Taken back");
   });
 });

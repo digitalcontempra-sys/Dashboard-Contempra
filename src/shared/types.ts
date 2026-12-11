@@ -64,8 +64,8 @@ export type DocketSummary = {
   holders?: Holder[];
   /** In the viewer's My List (dashboard list and detail only). */
   followed?: boolean;
-  /** The viewer's open notes pinned to this docket (dashboard list and detail only). */
-  myOpenNotes?: number;
+  /** Open notes pinned to this docket, from anyone (dashboard list and detail only). */
+  openNotes?: number;
 };
 
 export type Holder = { roleId: string; names: string[] };
@@ -244,6 +244,8 @@ export type TaskCardDTO = {
   isNew: boolean;
   /** A note to self pinned to this docket, or null. */
   workOrder: string | null;
+  /** Last edit by its creator, or null. */
+  editedAt: string | null;
 };
 
 /** One page of finished Task Cards I sent or received, newest first. */

@@ -1,4 +1,4 @@
-import { statusColumnOn } from "../sheet/layout";
+import { sheetLayout } from "../sheet/layout";
 import { LIVE_CARD } from "../dashboard/rules";
 import { AREA_LABEL, CARD_FIELDS, ROLE_ORDER } from "../../shared/cards";
 import { GENERAL_ROLE } from "../../shared/handoff";
@@ -92,8 +92,8 @@ export async function productionColumnsSetUp(db: D1Database): Promise<boolean> {
 
 export async function productionColumnsReady(db: D1Database): Promise<boolean> {
   const r = await db.prepare("SELECT value FROM app_settings WHERE key = 'production_columns'").first<{ value: string }>();
-  // A newly connected sheet without the STATUS column needs the setup again.
-  return r?.value === PRODUCTION_COLUMNS_VERSION && (await statusColumnOn(db));
+  // A newly connected sheet without the Sticky Notes and STATUS columns needs the setup again.
+  return r?.value === PRODUCTION_COLUMNS_VERSION && (await sheetLayout(db)).length === 2;
 }
 
 /**
@@ -108,7 +108,7 @@ export async function boardStamp(db: D1Database): Promise<string> {
               (SELECT value FROM app_settings WHERE key = 'production_columns') AS cols`,
     )
     .first<{ cards: number | null; cols: string | null }>();
-  return [r?.cards ?? 0, r?.cols ?? "", (await statusColumnOn(db)) ? 1 : 0].join("/");
+  return [r?.cards ?? 0, r?.cols ?? "", (await sheetLayout(db)).join("+")].join("/");
 }
 
 export async function board(

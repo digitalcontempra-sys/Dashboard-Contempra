@@ -169,3 +169,47 @@ describe("task cards", () => {
     expect(((await res.json()) as TaskCardDTO).due).toEqual({ kind: "date", date: "2026-12-01" });
   });
 });
+
+describe("editing a task card", () => {
+  const edit = (id: number, cookie: string, json: unknown) => api(`/api/task-cards/${id}`, { method: "PUT", cookie, json });
+
+  it("the creator edits text and due date; for someone else it becomes new again", async () => {
+    const t = await send();
+    expect((await post(`/api/task-cards/${t.id}/seen`, erin)).status).toBe(200);
+    expect((await box(erin, "inbox"))[0].isNew).toBe(false);
+    const res = await edit(t.id, ana, { note: "  Call the vendor at 3  ", dueKind: "date", dueDate: "2026-12-24" });
+    expect(res.status).toBe(200);
+    const dto = (await res.json()) as TaskCardDTO;
+    expect(dto).toMatchObject({ id: t.id, note: "Call the vendor at 3", due: { kind: "date", date: "2026-12-24" } });
+    expect(dto.editedAt).toBeTruthy();
+    const inbox = await box(erin, "inbox");
+    expect(inbox[0]).toMatchObject({ note: "Call the vendor at 3", isNew: true });
+    expect(inbox[0].editedAt).toBe(dto.editedAt);
+    expect((await summary(erin)).newTasks).toBe(1);
+  });
+
+  it("a note to self stays seen after an edit", async () => {
+    const t = await send({ toUserId: ids.ana });
+    expect((await edit(t.id, ana, { note: "Mine", dueKind: "none" })).status).toBe(200);
+    expect((await box(ana, "inbox"))[0]).toMatchObject({ note: "Mine", isNew: false, due: { kind: "none" } });
+  });
+
+  it("only the creator, only while open, with the same checks as a new one", async () => {
+    const t = await send();
+    let res = await edit(t.id, erin, { note: "Hijack", dueKind: "none" });
+    expect(res.status).toBe(403);
+    expect(await errorOf(res)).toBe("This task is not yours.");
+    res = await edit(t.id, ana, { note: "   ", dueKind: "none" });
+    expect(res.status).toBe(400);
+    expect(await errorOf(res)).toBe("Write a note (up to 1000 characters).");
+    res = await edit(t.id, ana, { note: "x", dueKind: "date", dueDate: "next friday" });
+    expect(res.status).toBe(400);
+    expect(await errorOf(res)).toBe("Choose a valid date.");
+    expect((await edit(9999, ana, { note: "x" })).status).toBe(404);
+    await post(`/api/task-cards/${t.id}/done`, erin);
+    res = await edit(t.id, ana, { note: "Too late", dueKind: "none" });
+    expect(res.status).toBe(409);
+    expect(await errorOf(res)).toBe("Only open tasks can be edited.");
+    expect((await box(ana, "sent"))[0].note).toBe("Call the vendor");
+  });
+});

@@ -35,6 +35,23 @@ export class FakeSheet implements SheetGateway {
   rowOf(wo: string) {
     return this.rows.find((r, i) => i > 0 && String(r[2] ?? "") === wo);
   }
+  /** How many columns were inserted after ROLE (K): Sticky Notes and/or STATUS. */
+  insertedAfterRole() {
+    let n = 0;
+    while (["Sticky Notes", "STATUS"].includes(String(this.rows[0][11 + n] ?? ""))) n++;
+    return n;
+  }
+  /** A row as the code sees it (A–P, Q–AD), without the inserted columns. */
+  logical(r: unknown[]) {
+    const n = this.insertedAfterRole();
+    return n ? [...r.slice(0, 11), ...r.slice(11 + n)] : r;
+  }
+  /** The value of a work order's cell under a header of row 1 ("STATUS", "Sticky Notes"). */
+  cell(wo: string, header: string) {
+    const i = this.rows[0].indexOf(header);
+    if (i < 0) throw new Error(`No ${header} column`);
+    return this.rowOf(wo)![i];
+  }
 
   /** Other tabs by title ("Production", "Legacy Q-Y"). */
   tabs: Record<string, unknown[][]> = {};
