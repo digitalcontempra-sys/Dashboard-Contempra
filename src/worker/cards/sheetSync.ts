@@ -525,11 +525,13 @@ export async function setupProductionColumns(env: Env, _user: SessionUser): Prom
     const h = (i: number) => String(lm[i] ?? "").trim();
     const hasNotes = h(0) === STICKY_NOTES_HEADER;
     const hasStatus = h(hasNotes ? 1 : 0) === STATUS_HEADER;
+    // Each column is remembered right after it exists: if the second insert fails, the layout still
+    // matches the sheet and logical writes land in the right columns until set up is pressed again.
     if (!hasStatus) await raw.insertColumn(INSERT_INDEX + (hasNotes ? 1 : 0), STATUS_HEADER);
-    if (!hasNotes) await raw.insertColumn(INSERT_INDEX, STICKY_NOTES_HEADER);
-    const inserted = !hasStatus || !hasNotes;
     await markStatusColumn(db);
+    if (!hasNotes) await raw.insertColumn(INSERT_INDEX, STICKY_NOTES_HEADER);
     await markNotesColumn(db);
+    const inserted = !hasStatus || !hasNotes;
     const sheet = getGateways(env).sheet; // speaks the original letters from here on
     const head = await sheet.readRange("Contempra!Q1:AD1");
     if (String(head[0]?.[0] ?? "").trim() === "Stage") {

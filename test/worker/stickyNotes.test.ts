@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { flushCardSheet, PRODUCTION_COLUMNS_VERSION, STAGE_HEADERS } from "../../src/worker/cards/sheetSync";
+import { sheetLayout } from "../../src/worker/sheet/layout";
 import { runSync } from "../../src/worker/sync/syncDockets";
 import { cardOf, handDocket, post, put, setupCards, teardownCards } from "./cardHelpers";
 import { HEADER, row } from "./fixtures";
@@ -38,6 +39,22 @@ describe("Sticky Notes column (L)", () => {
     // Again: nothing more to insert.
     expect((await setup()).status).toBe(409);
     expect(s.g.sheet.rows[0].filter((h) => h === "Sticky Notes" || h === "STATUS")).toHaveLength(2);
+  });
+
+  it("a failure between the two insertions keeps the layout true to the sheet; pressing again finishes", async () => {
+    const insert = s.g.sheet.insertColumn.bind(s.g.sheet);
+    let calls = 0;
+    s.g.sheet.insertColumn = async (i, h) => {
+      if (++calls === 2) throw new Error("Google Sheets write failed (503)");
+      return insert(i, h);
+    };
+    expect((await setup()).status).toBeGreaterThanOrEqual(500);
+    // STATUS is in the sheet (L) and remembered; Sticky Notes is not, so logical writes still land right.
+    expect(s.g.sheet.rows[0].slice(10, 13)).toEqual(["ROLE", "STATUS", "Inv"]);
+    expect(await sheetLayout(env.DB)).toEqual(["STATUS"]);
+    expect((await setup()).status).toBe(200);
+    expect(s.g.sheet.rows[0].slice(10, 14)).toEqual(["ROLE", "Sticky Notes", "STATUS", "Inv"]);
+    expect(await sheetLayout(env.DB)).toEqual(["STICKY_NOTES", "STATUS"]);
   });
 
   it("upgrades a v7 sheet in place: inserts L only, keeps Q–AD, fills L for dockets with notes", async () => {
