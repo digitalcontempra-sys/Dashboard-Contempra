@@ -20,6 +20,7 @@ import { runIncrementalSync } from "./sync/incremental";
 import { runNightlyReconcile } from "./sync/nightly";
 import { isSheetConfigured, recordFailure } from "./sync/syncDockets";
 import { getConnection, GoogleDisconnectedError } from "./google/oauth";
+export { AssistantService } from "./assistant/service";
 
 /** 08:00 UTC = 3 AM Winnipeg (CDT). Must match wrangler.jsonc triggers. */
 export const NIGHTLY_CRON = "0 8 * * *";
