@@ -130,11 +130,22 @@ function jobStatements(db: D1Database, wo: string, jobs: ProductionJob[]): D1Pre
   return stmts;
 }
 
-function validateForm(form: DocketForm | undefined): DocketForm {
-  if (!form || !form.forName?.trim()) throw new ServiceError(400, "FOR is required");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(form.date ?? "")) throw new ServiceError(400, "DATE is not valid");
+
+function validateForm(
+  form: DocketForm | undefined,
+  allowMissingCustomer = false
+): DocketForm {
+  if (!form || (!allowMissingCustomer && !form.forName?.trim())) {
+    throw new ServiceError(400, "FOR is required");
+  }
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(form.date ?? "")) {
+    throw new ServiceError(400, "DATE is not valid");
+  }
+
   return form;
 }
+
 
 /** "Save as New Order": only the customer and a note (the description), and nobody to hand it to yet. */
 function validateNewOrder(form: DocketForm, input: { newOrder?: unknown; handoff?: unknown; jobs?: ProductionJob[] }): boolean {
@@ -186,12 +197,19 @@ export async function createDocket(
   env: Env,
   actor: SessionUser,
   input: { form?: DocketForm; jobs?: ProductionJob[]; handoff?: unknown; newOrder?: unknown },
+  options: {
+    allowMissingCustomer?: boolean;
+    onWorkOrderReserved?: (workOrder: string) => Promise<void>;
+  } = {},
 ): Promise<VirtualDocketDTO> {
   const db = env.DB;
   // SALESPERSON (sheet J) is the creator's main code: it makes the docket theirs in My Dockets.
   const [code] = await userCodes(db, actor.id);
   if (!code) throw new ServiceError(400, "Ask an admin to set your initials first.");
-  const form = { ...validateForm(input.form), salesperson: code };
+    const form = {
+    ...validateForm(input.form, options.allowMissingCustomer === true),
+    salesperson: code
+  };
   const newOrder = validateNewOrder(form, input);
   const jobs = await validateJobs(db, input.jobs);
   const targets = input.handoff === undefined ? null : await parseHandoff(db, input.handoff, actor);
@@ -215,7 +233,9 @@ export async function createDocket(
     throw googleError(e, SAVE_FAILED);
   }
   if (!wo) throw new ServiceError(409, "Could not reserve a work order number. Try again.");
-
+  if (options.onWorkOrderReserved) {
+    await options.onWorkOrderReserved(wo);
+  }
   const cells = toSheetCells(form, wo, "create");
   const sheet = getGateways(env).sheet;
   try {
@@ -229,7 +249,11 @@ export async function createDocket(
       }
     });
   } catch (e) {
-    await db.prepare("DELETE FROM virtual_dockets WHERE work_order = ? AND state = 'saving'").bind(wo).run();
+        if (!options.onWorkOrderReserved) {
+      await db.prepare(
+        "DELETE FROM virtual_dockets WHERE work_order = ? AND state = 'saving'"
+      ).bind(wo).run();
+    }
     throw googleError(e, SAVE_FAILED);
   }
   await db.batch([
