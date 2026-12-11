@@ -247,6 +247,21 @@
   }
 }
 
+/* ---------- Done sticky notes (docket notes kept after Done; AA checked by a test) ---------- */
+:root,
+.force-light {
+  --note-done-bg: rgb(229 238 231);
+  --note-done-border: rgb(120 150 128 / 0.45);
+  --note-done-ink: rgb(47 72 55);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --note-done-bg: rgb(36 50 41);
+    --note-done-border: rgb(120 150 128 / 0.5);
+    --note-done-ink: rgb(200 224 206);
+  }
+}
+
 /* ---------- Layer 3: component tokens ---------- */
 :root {
   --radius-tile: 22px;

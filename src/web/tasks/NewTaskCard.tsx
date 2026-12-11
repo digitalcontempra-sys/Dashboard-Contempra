@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { TASK_NOTE_MAX, type TaskDueKind } from "../../shared/taskCards";
-import type { AssigneeDTO } from "../../shared/types";
+import type { AssigneeDTO, TaskCardDTO } from "../../shared/types";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { Icon } from "../components/Icon";
@@ -50,27 +50,35 @@ export function NewTaskCardButton({ className = "btn-ghost" }: { className?: str
 
 /**
  * The New Task Card form. With `workOrder` it is a note to self pinned to that docket:
- * To is fixed to Me and the docket is linked.
+ * To is fixed to Me and the docket is linked. With `edit` it changes an open Task Card I created
+ * (text and due date only; To and the docket stay).
  */
 export function NewTaskCardDialog({
   onClose,
   onSent,
-  workOrder,
+  workOrder: pinned,
+  edit,
 }: {
   onClose: () => void;
   onSent: (name: string, self: boolean) => void;
   workOrder?: string;
+  edit?: TaskCardDTO;
 }) {
   const qc = useQueryClient();
   const { user } = useAuth();
-  const people = useQuery({ queryKey: ["assignees"], queryFn: () => api<AssigneeDTO[]>("/api/assignees"), staleTime: 60_000, enabled: !workOrder });
+  const workOrder = edit ? (edit.workOrder ?? undefined) : pinned;
+  const fixed = Boolean(workOrder || edit);
+  const people = useQuery({ queryKey: ["assignees"], queryFn: () => api<AssigneeDTO[]>("/api/assignees"), staleTime: 60_000, enabled: !fixed });
   const [query, setQuery] = useState("");
-  const [to, setTo] = useState<AssigneeDTO | null>(workOrder && user ? { id: user.id, fullName: user.fullName, roles: [] } : null);
+  const [to, setTo] = useState<AssigneeDTO | null>(
+    edit ? { id: edit.to.id, fullName: edit.to.name, roles: [] } : workOrder && user ? { id: user.id, fullName: user.fullName, roles: [] } : null,
+  );
   const noteRef = useRef<HTMLTextAreaElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
-  const [note, setNote] = useState("");
-  const [kind, setKind] = useState<TaskDueKind>("none");
-  const [date, setDate] = useState("");
+  const [note, setNote] = useState(edit?.note ?? "");
+  const [kind, setKind] = useState<TaskDueKind>(edit?.due.kind ?? "none");
+  const [date, setDate] = useState(edit?.due.date ?? "");
+  const title = edit ? "Edit Task Card" : "New Task Card";
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const toRef = useRef<HTMLInputElement>(null);
@@ -99,10 +107,14 @@ export function NewTaskCardDialog({
     setBusy(true);
     setError(null);
     try {
-      await api("/api/task-cards", {
-        method: "POST",
-        json: { toUserId: to.id, note: note.trim(), due: kind === "date" ? { kind, date } : { kind }, ...(workOrder ? { workOrder } : {}) },
-      });
+      if (edit) {
+        await api(`/api/task-cards/${edit.id}`, { method: "PUT", json: { note: note.trim(), dueKind: kind, dueDate: kind === "date" ? date : null } });
+      } else {
+        await api("/api/task-cards", {
+          method: "POST",
+          json: { toUserId: to.id, note: note.trim(), due: kind === "date" ? { kind, date } : { kind }, ...(workOrder ? { workOrder } : {}) },
+        });
+      }
       void qc.invalidateQueries({ queryKey: ["tasks"] });
       if (workOrder) {
         void qc.invalidateQueries({ queryKey: ["dockets"] });
@@ -123,10 +135,10 @@ export function NewTaskCardDialog({
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        aria-label="New Task Card"
+        aria-label={title}
         className="glass-strong animate-sheet-in relative max-h-[92dvh] w-full overflow-x-hidden overflow-y-auto rounded-t-[var(--radius-panel)] p-5 sm:max-w-md sm:rounded-[var(--radius-panel)]"
       >
-        <h2 className="mb-4 text-lg font-bold">New Task Card</h2>
+        <h2 className="mb-4 text-lg font-bold">{title}</h2>
 
         <label htmlFor="task-to" className="mb-1 block text-[13px] font-medium text-text-2">
           To
@@ -134,7 +146,7 @@ export function NewTaskCardDialog({
         {to ? (
           <div className="flex min-h-11 items-center justify-between rounded-[var(--radius-control)] bg-surface-2 px-3">
             <span className="font-semibold">{self ? `Me (${to.fullName})` : to.fullName}</span>
-            {!workOrder && (
+            {!fixed && (
               <button type="button" className="text-sm text-accent" onClick={() => setTo(null)}>
                 Change
               </button>
@@ -220,7 +232,7 @@ export function NewTaskCardDialog({
             Cancel
           </button>
           <button type="button" className="btn-primary" disabled={!ready || busy} onClick={() => void send()}>
-            {self ? "Save" : "Send"}
+            {self || edit ? "Save" : "Send"}
           </button>
         </div>
       </section>

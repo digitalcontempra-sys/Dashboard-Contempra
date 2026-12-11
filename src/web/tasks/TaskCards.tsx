@@ -9,10 +9,11 @@ import { DocketDetail } from "../components/DocketDetail";
 import { Icon } from "../components/Icon";
 import { isTopDialog } from "../components/topDialog";
 
-const firstName = (n: string) => n.trim().split(/\s+/)[0] ?? n;
-const NARROW_SPACE = new RegExp(String.fromCharCode(0x202f), "g");
-const TIME = new Intl.DateTimeFormat("en-US", { timeZone: "America/Winnipeg", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-export const taskTime = (iso: string) => TIME.format(new Date(iso)).replace(NARROW_SPACE, " ");
+import { EditedTag } from "./EditedTag";
+import { NewTaskCardDialog } from "./NewTaskCard";
+import { firstName, taskTime } from "./time";
+
+export { taskTime };
 
 const TASK_STYLE = { background: "var(--task-bg)", borderColor: "var(--task-border)", color: "var(--task-ink)" };
 
@@ -34,6 +35,7 @@ export function TaskTile({ task, onOpen }: { task: TaskCardDTO; onOpen: () => vo
       <div className="flex items-center gap-1.5">
         <span className="rounded-md bg-black/10 px-1.5 py-px text-[10px] font-black uppercase tracking-wide">{self ? "Note" : "Task"}</span>
         {task.isNew && <span className="rounded-md bg-accent px-1.5 py-px text-[10px] font-black text-accent-ink">NEW</span>}
+        <EditedTag task={task} />
         {task.workOrder && <span className="ml-auto font-mono text-[11px] font-bold tabular-nums">#{task.workOrder}</span>}
       </div>
       <p className="mt-2 text-[12px] font-semibold opacity-80">{self ? "Note to self" : `From ${firstName(task.from.name)}`}</p>
@@ -48,6 +50,8 @@ export function TaskTile({ task, onOpen }: { task: TaskCardDTO; onOpen: () => vo
 /** A received task, opened: the full note and Done. */
 export function TaskView({ task, onClose }: { task: TaskCardDTO; onClose: () => void }) {
   const qc = useQueryClient();
+  const { user } = useAuth();
+  const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -121,6 +125,7 @@ export function TaskView({ task, onClose }: { task: TaskCardDTO; onClose: () => 
         <p className="mt-3 text-[16px] leading-relaxed whitespace-pre-wrap">{task.note}</p>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <BucketTag bucket={task.bucket} />
+          <EditedTag task={task} />
           {task.workOrder && (
             <button type="button" className="flex min-h-9 items-center gap-1.5 rounded-full bg-black/10 px-3 text-sm font-bold" onClick={() => setDocket(true)}>
               <Icon name="doc" className="size-4" />
@@ -134,6 +139,11 @@ export function TaskView({ task, onClose }: { task: TaskCardDTO; onClose: () => 
           </p>
         )}
         <div className="mt-5 flex justify-end gap-2">
+          {task.from.id === user?.id && task.status === "open" && (
+            <button type="button" className="btn-ghost" disabled={busy} onClick={() => setEditing(true)}>
+              Edit
+            </button>
+          )}
           {self && (
             <button type="button" className="btn-ghost" disabled={busy} onClick={() => void done(true)}>
               Delete
@@ -145,6 +155,18 @@ export function TaskView({ task, onClose }: { task: TaskCardDTO; onClose: () => 
         </div>
         {/* Portal: this sheet animates with a transform, which would trap a fixed overlay inside it. */}
         {docket && task.workOrder && createPortal(<DocketDetail workOrder={task.workOrder} onClose={() => setDocket(false)} />, document.body)}
+        {editing &&
+          createPortal(
+            <NewTaskCardDialog
+              edit={task}
+              onClose={() => setEditing(false)}
+              onSent={() => {
+                setEditing(false);
+                onClose();
+              }}
+            />,
+            document.body,
+          )}
       </section>
     </div>
   );
@@ -202,6 +224,7 @@ export function HistoryList() {
 /** Tasks I sent, newest first, with their status. Showing it clears the "done" alerts. */
 export function SentList() {
   const qc = useQueryClient();
+  const [editing, setEditing] = useState<TaskCardDTO | null>(null);
   const sent = useQuery({ queryKey: ["tasks", "sent"], queryFn: () => api<TaskCardDTO[]>("/api/task-cards?box=sent") });
 
   useEffect(() => {
@@ -223,11 +246,15 @@ export function SentList() {
   if (!sent.data) return null;
   if (sent.data.length === 0) return <div className="card px-6 py-14 text-center text-text-2">You haven't sent any task cards.</div>;
   return (
-    <ul className="card divide-y divide-border overflow-hidden">
-      {sent.data.map((t) => (
+    <>
+      <ul className="card divide-y divide-border overflow-hidden">
+        {sent.data.map((t) => (
         <li key={t.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold">To {t.to.name}</p>
+            <p className="flex flex-wrap items-center gap-1.5 text-sm font-semibold">
+              To {t.to.name}
+              <EditedTag task={t} />
+            </p>
             <p className="line-clamp-2 text-sm text-text-2">{t.note}</p>
           </div>
           {t.status === "done" ? (
@@ -237,13 +264,18 @@ export function SentList() {
           ) : (
             <>
               <span className="text-xs font-semibold text-text-2">Open</span>
+              <button type="button" className="btn-ghost text-xs" onClick={() => setEditing(t)}>
+                Edit
+              </button>
               <button type="button" className="btn-ghost text-xs" onClick={() => void remove(t)}>
                 Delete
               </button>
             </>
           )}
         </li>
-      ))}
-    </ul>
+        ))}
+      </ul>
+      {editing && <NewTaskCardDialog edit={editing} onClose={() => setEditing(null)} onSent={() => setEditing(null)} />}
+    </>
   );
 }

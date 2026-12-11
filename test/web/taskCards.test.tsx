@@ -146,6 +146,53 @@ describe("Task cards in My Cards", () => {
   });
 });
 
+describe("editing a task card", () => {
+  const me = { id: staffUser.id, name: staffUser.fullName };
+
+  it("an open task I sent: Edit in Sent by me opens the filled form and saves", async () => {
+    const sent = [task({ id: 8, from: me, to: { id: 5, name: "Erin Lee" }, note: "Check the plotter", isNew: false })];
+    const { calls } = app({
+      "GET /api/task-cards": (u) => (u.searchParams.get("box") === "sent" ? sent : []),
+      "POST /api/task-cards/sent/seen": () => ({ ok: true }),
+      "PUT /api/task-cards/8": () => ({ ...sent[0], note: "Check the plotter head" }),
+    });
+    renderApp("/my-cards");
+    await userEvent.click(await screen.findByRole("tab", { name: "Sent by me" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    const form = screen.getByRole("dialog", { name: "Edit Task Card" });
+    expect(within(form).getByText("Erin Lee")).toBeInTheDocument();
+    expect(within(form).queryByRole("button", { name: "Change" })).toBeNull();
+    expect(within(form).getByRole("radio", { name: "Today" })).toBeChecked();
+    await userEvent.type(within(form).getByLabelText("Note"), " head");
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT" && c.url.pathname === "/api/task-cards/8")).toBe(true));
+    expect(calls.find((c) => c.method === "PUT")!.body).toEqual({ note: "Check the plotter head", dueKind: "today", dueDate: null });
+  });
+
+  it("a note to self has Edit in its view; a task from someone else does not", async () => {
+    app({
+      "GET /api/task-cards": (u) =>
+        u.searchParams.get("box") === "sent" ? [] : [task({ id: 3, from: me, isNew: false, note: "Buy tape", editedAt: "2026-11-11T15:00:00Z" }), task({ id: 4 })],
+      "POST /api/task-cards/3/seen": () => ({ ok: true }),
+      "POST /api/task-cards/4/seen": () => ({ ok: true }),
+    });
+    renderApp("/my-cards");
+    const mine = await screen.findByRole("button", { name: /Note to self: Buy tape/ });
+    expect(within(mine).getByText("Edited")).toBeInTheDocument();
+    await userEvent.click(mine);
+    let view = screen.getByRole("dialog", { name: "Note to self" });
+    expect(within(view).getByText("Edited")).toBeInTheDocument();
+    await userEvent.click(within(view).getByRole("button", { name: "Edit" }));
+    expect(screen.getByRole("dialog", { name: "Edit Task Card" })).toBeInTheDocument();
+    await userEvent.click(within(screen.getByRole("dialog", { name: "Edit Task Card" })).getByRole("button", { name: "Cancel" }));
+    await userEvent.click(within(view).getByRole("button", { name: "Close" }));
+
+    await userEvent.click(screen.getByRole("button", { name: /Task from Seb/ }));
+    view = screen.getByRole("dialog", { name: "Task from Seb Bastian" });
+    expect(within(view).queryByRole("button", { name: "Edit" })).toBeNull();
+  });
+});
+
 describe("notes to self and History", () => {
   const me = { id: staffUser.id, name: staffUser.fullName };
 

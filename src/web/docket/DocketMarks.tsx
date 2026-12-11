@@ -5,10 +5,14 @@ import type { TaskCardDTO } from "../../shared/types";
 import { api } from "../api";
 import { BucketTag } from "../components/BucketChip";
 import { Icon } from "../components/Icon";
+import { useAuth } from "../auth";
+import { EditedTag } from "../tasks/EditedTag";
 import { NewTaskCardDialog } from "../tasks/NewTaskCard";
+import { firstName, taskTime } from "../tasks/time";
 
 const ROUND = "inline-flex shrink-0 items-center justify-center rounded-full transition";
 const TASK_STYLE = { background: "var(--task-bg)", borderColor: "var(--task-border)", color: "var(--task-ink)" };
+const DONE_STYLE = { background: "var(--note-done-bg)", borderColor: "var(--note-done-border)", color: "var(--note-done-ink)" };
 
 function refresh(qc: ReturnType<typeof useQueryClient>, workOrder: string) {
   void qc.invalidateQueries({ queryKey: ["dockets"] });
@@ -51,7 +55,7 @@ export function FollowButton({ workOrder, followed, size = "sm" }: { workOrder: 
   );
 }
 
-/** Opens New Task Card as a note to self pinned to the docket. Yellow with a count when I have open notes on it. */
+/** Opens New Task Card as a note to self pinned to the docket. Yellow with the count of its open notes (anyone's). */
 export function NoteButton({ workOrder, count, size = "sm" }: { workOrder: string; count: number; size?: "sm" | "md" }) {
   const [open, setOpen] = useState(false);
   const label = count > 0 ? `Add a note to #${workOrder} (${count} open note${count === 1 ? "" : "s"})` : `Add a note to #${workOrder}`;
@@ -76,22 +80,24 @@ export function NoteButton({ workOrder, count, size = "sm" }: { workOrder: strin
   );
 }
 
-/** My open notes on this docket, as yellow stickies with Done. Only mine; nobody else sees them. */
-export function DocketNotes({ workOrder, count }: { workOrder: string; count: number }) {
+/** Every note pinned to this docket, from anyone: open ones as yellow stickies, done ones gray-green. Only the author acts on a note. */
+export function DocketNotes({ workOrder }: { workOrder: string }) {
   const qc = useQueryClient();
+  const { user } = useAuth();
   const notes = useQuery({
     queryKey: ["tasks", "docket", workOrder],
     queryFn: () => api<TaskCardDTO[]>(`/api/task-cards?workOrder=${encodeURIComponent(workOrder)}`),
-    enabled: count > 0,
   });
   const [error, setError] = useState<string | null>(null);
-  const items = count > 0 ? (notes.data ?? []) : [];
+  const [editing, setEditing] = useState<TaskCardDTO | null>(null);
+  const items = notes.data ?? [];
   if (items.length === 0) return null;
 
-  async function done(id: number) {
+  async function act(t: TaskCardDTO, remove: boolean) {
+    if (remove && !window.confirm("Delete this note?")) return;
     setError(null);
     try {
-      await api(`/api/task-cards/${id}/done`, { method: "POST" });
+      await api(remove ? `/api/task-cards/${t.id}` : `/api/task-cards/${t.id}/done`, { method: remove ? "DELETE" : "POST" });
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -103,25 +109,49 @@ export function DocketNotes({ workOrder, count }: { workOrder: string; count: nu
 
   return (
     <section className="mb-4">
-      <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-text-3">My notes</h3>
-      <ul aria-label="My notes" className="grid gap-2 sm:grid-cols-2">
-        {items.map((t) => (
-          <li key={t.id} style={TASK_STYLE} className="force-light flex min-w-0 flex-col gap-2 rounded-2xl border p-3">
-            <p className="text-[14px] leading-snug break-words whitespace-pre-wrap">{t.note}</p>
-            <div className="mt-auto flex items-center justify-between gap-2">
-              <BucketTag bucket={t.bucket} />
-              <button type="button" className="btn-ghost min-h-9 px-3 text-sm" onClick={() => void done(t.id)}>
-                Done
-              </button>
-            </div>
-          </li>
-        ))}
+      <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-text-3">Notes</h3>
+      <ul aria-label="Notes" className="grid gap-2 sm:grid-cols-2">
+        {items.map((t) => {
+          const done = t.status === "done";
+          const mine = !done && t.from.id === user?.id;
+          return (
+            <li key={t.id} data-done={done} style={done ? DONE_STYLE : TASK_STYLE} className="force-light flex min-w-0 flex-col gap-2 rounded-2xl border p-3">
+              <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[12px] font-semibold opacity-80">
+                <span>{`${t.from.name} · ${taskTime(t.createdAt)}`}</span>
+                <EditedTag task={t} />
+              </p>
+              <p className="text-[14px] leading-snug break-words whitespace-pre-wrap">{t.note}</p>
+              <div className="mt-auto flex flex-wrap items-center justify-between gap-2">
+                {done ? (
+                  <span className="text-xs font-semibold">{`Done · ${firstName(t.to.name)} · ${taskTime(t.doneAt ?? t.createdAt)}`}</span>
+                ) : (
+                  <BucketTag bucket={t.bucket} />
+                )}
+                {mine && (
+                  <div className="ml-auto flex flex-wrap gap-1">
+                    <button type="button" className="btn-ghost min-h-9 px-3 text-sm" onClick={() => setEditing(t)}>
+                      Edit
+                    </button>
+                    <button type="button" className="btn-ghost min-h-9 px-3 text-sm" onClick={() => void act(t, true)}>
+                      Delete
+                    </button>
+                    <button type="button" className="btn-ghost min-h-9 px-3 text-sm" onClick={() => void act(t, false)}>
+                      Done
+                    </button>
+                  </div>
+                )}
+              </div>
+            </li>
+          );
+        })}
       </ul>
       {error && (
         <p role="alert" className="mt-2 text-sm font-medium text-danger">
           {error}
         </p>
       )}
+      {/* Portal: the docket detail animates with a transform, which would trap a fixed overlay inside it. */}
+      {editing && createPortal(<NewTaskCardDialog edit={editing} onClose={() => setEditing(null)} onSent={() => setEditing(null)} />, document.body)}
     </section>
   );
 }
