@@ -42,6 +42,8 @@ describe("modals keep focus when the page refreshes behind them", () => {
       isNew: true,
       workOrder: null,
       editedAt: null,
+      repeatLabel: null,
+      overdue: false,
     };
     const { rerender } = render(wrap(<TaskView task={task} onClose={() => undefined} />));
     await waitFor(() => expect(calls.filter((c) => c.url.pathname === "/api/task-cards/3/seen")).toHaveLength(1));

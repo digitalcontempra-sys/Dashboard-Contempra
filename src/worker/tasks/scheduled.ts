@@ -1,4 +1,8 @@
-import { businessClock, occursOn, type Repeat } from "../../shared/scheduledTasks";
+import {
+  businessClock,
+  occursOn,
+  type Repeat,
+} from "../../shared/scheduledTasks";
 import type { Env } from "../env";
 
 /**
@@ -7,7 +11,10 @@ import type { Env } from "../env";
  * it applies, so later runs that day read no rows. Missed past days are never made.
  * Returns the number of cards created.
  */
-export async function generateScheduledTasks(env: Env, now: Date): Promise<number> {
+export async function generateScheduledTasks(
+  env: Env,
+  now: Date,
+): Promise<number> {
   const { date: today, time } = businessClock(now);
   const { results } = await env.DB.prepare(
     `SELECT id, repeat, starts_on, ends_on FROM scheduled_tasks
@@ -15,13 +22,23 @@ export async function generateScheduledTasks(env: Env, now: Date): Promise<numbe
        AND starts_on <= ?1 AND time <= ?2`,
   )
     .bind(today, time)
-    .all<{ id: number; repeat: Repeat; starts_on: string; ends_on: string | null }>();
+    .all<{
+      id: number;
+      repeat: Repeat;
+      starts_on: string;
+      ends_on: string | null;
+    }>();
   if (results.length === 0) return 0;
   const created = now.toISOString();
   const stmts: D1PreparedStatement[] = [];
   const inserts: number[] = [];
   for (const s of results) {
-    if (occursOn({ repeat: s.repeat, startsOn: s.starts_on, endsOn: s.ends_on }, today)) {
+    if (
+      occursOn(
+        { repeat: s.repeat, startsOn: s.starts_on, endsOn: s.ends_on },
+        today,
+      )
+    ) {
       // Guarded by last_date inside the batch: a second run the same day inserts nothing.
       inserts.push(stmts.length);
       stmts.push(
@@ -34,7 +51,11 @@ export async function generateScheduledTasks(env: Env, now: Date): Promise<numbe
         ).bind(today, created, s.id),
       );
     }
-    stmts.push(env.DB.prepare("UPDATE scheduled_tasks SET last_date = ?1 WHERE id = ?2").bind(today, s.id));
+    stmts.push(
+      env.DB.prepare(
+        "UPDATE scheduled_tasks SET last_date = ?1 WHERE id = ?2",
+      ).bind(today, s.id),
+    );
   }
   const out = await env.DB.batch(stmts);
   // meta.changes also counts the data_version trigger's writes: count the returned rows instead.

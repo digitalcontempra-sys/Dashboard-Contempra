@@ -21,6 +21,8 @@ const task = (over: Partial<TaskCardDTO> = {}): TaskCardDTO => ({
   to: { id: staffUser.id, name: staffUser.fullName },
   note: "Call the vendor about the banner stand",
   editedAt: null,
+  repeatLabel: null,
+  overdue: false,
   due: { kind: "today" },
   bucket: "rush_today",
   status: "open",
@@ -103,7 +105,7 @@ describe("Task cards in My Cards", () => {
     expect(await screen.findByText("Call the vendor about the banner stand")).toBeInTheDocument();
     expect(screen.getByText("Docket Co")).toBeInTheDocument();
     const filter = screen.getByRole("tablist", { name: "Show" });
-    expect(within(filter).getAllByRole("tab").map((t) => t.textContent)).toEqual(["All", "Docket cards", "Task cards", "Sent by me", "History"]);
+    expect(within(filter).getAllByRole("tab").map((t) => t.textContent)).toEqual(["All", "Docket cards", "Task cards", "Scheduled", "Sent by me", "History"]);
     await userEvent.click(within(filter).getByRole("tab", { name: "Task cards" }));
     expect(screen.queryByText("Docket Co")).toBeNull();
     expect(screen.getByRole("button", { name: /Task from Seb/ })).toBeInTheDocument();

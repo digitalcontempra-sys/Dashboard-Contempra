@@ -49,6 +49,8 @@ const note = (over: Partial<TaskCardDTO> = {}): TaskCardDTO => ({
   to: { id: managerUser.id, name: managerUser.fullName },
   note: "Ask about the vinyl colour",
   editedAt: null,
+  repeatLabel: null,
+  overdue: false,
   due: { kind: "none" },
   bucket: "no_due_date",
   status: "open",

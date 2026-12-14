@@ -585,6 +585,19 @@ body {
 @utility animate-fade-in {
   animation: fade-in 200ms ease both;
 }
+/* A scheduled task card still open after its day: a slow, soft warning blink until Done. */
+@keyframes blink-slow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--danger) 0%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--danger) 45%, transparent);
+  }
+}
+@utility animate-blink-slow {
+  animation: blink-slow 3s ease-in-out infinite;
+}
 
 /* iPhone Safari gives date inputs a fixed min-content width that pushes cards sideways. */
 input[type="date"] {
@@ -614,5 +627,9 @@ fieldset {
   *::after {
     animation-duration: 1ms !important;
     transition-duration: 1ms !important;
+  }
+  /* An endless 1 ms blink would flicker: no blink at all. */
+  .animate-blink-slow {
+    animation: none !important;
   }
 }

@@ -47,6 +47,8 @@ describe("cards stay white in dark mode", () => {
               isNew: false,
               workOrder: null,
               editedAt: null,
+              repeatLabel: null,
+              overdue: false,
             }}
             onOpen={() => undefined}
           />
