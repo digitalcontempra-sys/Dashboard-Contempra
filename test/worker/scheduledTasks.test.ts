@@ -1,36 +1,17 @@
 import { env } from "cloudflare:workers";
-import {
-  createExecutionContext,
-  createScheduledController,
-  waitOnExecutionContext,
-} from "cloudflare:test";
+import { createExecutionContext, createScheduledController, waitOnExecutionContext } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { businessClock } from "../../src/shared/scheduledTasks";
-import type {
-  MyCardsSummary,
-  ScheduledTaskDTO,
-  ScheduleHistoryPage,
-  TaskCardDTO,
-  TaskHistoryPage,
-} from "../../src/shared/types";
+import type { MyCardsSummary, ScheduledTaskDTO, ScheduleHistoryPage, TaskCardDTO, TaskHistoryPage } from "../../src/shared/types";
 import worker from "../../src/worker/index";
 import { generateScheduledTasks } from "../../src/worker/tasks/scheduled";
-import {
-  api,
-  clearConnection,
-  createUser,
-  login,
-  resetAuthTables,
-} from "./helpers";
+import { api, clearConnection, createUser, login, resetAuthTables } from "./helpers";
 
 const ids: Record<string, number> = {};
 const cookie: Record<string, string> = {};
 
 beforeEach(async () => {
-  await env.DB.batch([
-    env.DB.prepare("DELETE FROM task_cards"),
-    env.DB.prepare("DELETE FROM scheduled_tasks"),
-  ]);
+  await env.DB.batch([env.DB.prepare("DELETE FROM task_cards"), env.DB.prepare("DELETE FROM scheduled_tasks")]);
   await resetAuthTables();
   for (const [name, level] of [
     ["ana", "staff"],
@@ -43,8 +24,7 @@ beforeEach(async () => {
   }
 });
 
-const errorOf = async (res: Response) =>
-  ((await res.json()) as { error: string }).error;
+const errorOf = async (res: Response) => ((await res.json()) as { error: string }).error;
 const body = (over: Record<string, unknown> = {}) => ({
   note: "Shake the white ink",
   toUserIds: [ids.erin],
@@ -63,10 +43,7 @@ async function create(over: Record<string, unknown> = {}, who = "ana") {
   expect(res.status).toBe(200);
   return (await res.json()) as ScheduledTaskDTO;
 }
-const list = async (who: string) =>
-  (await (
-    await api("/api/scheduled-tasks", { cookie: cookie[who] })
-  ).json()) as ScheduledTaskDTO[];
+const list = async (who: string) => (await (await api("/api/scheduled-tasks", { cookie: cookie[who] })).json()) as ScheduledTaskDTO[];
 
 describe("scheduled tasks: management", () => {
   it("creates a schedule and lists it for its creator only", async () => {
@@ -105,10 +82,7 @@ describe("scheduled tasks: management", () => {
       [{ toUserIds: [ids.erin, ids.erin] }, "Choose someone to send it to."],
       [{ repeat: "hourly" }, "Choose how often it repeats."],
       [{ startsOn: "2026-02-30" }, "Choose a start date."],
-      [
-        { endsOn: "2026-12-01" },
-        "The end date must be on or after the start date.",
-      ],
+      [{ endsOn: "2026-12-01" }, "The end date must be on or after the start date."],
       [{ time: "7am" }, "Choose a valid time."],
     ];
     for (const [over, msg] of cases) {
@@ -126,9 +100,7 @@ describe("scheduled tasks: management", () => {
         cookie: cookie[who],
         json: body({ note: "Sweep", repeat: "monthly" }),
       });
-    expect(await errorOf(await put("erin"))).toBe(
-      "This schedule is not yours.",
-    );
+    expect(await errorOf(await put("erin"))).toBe("This schedule is not yours.");
     const edited = (await (await put("ana")).json()) as ScheduledTaskDTO;
     expect(edited).toMatchObject({
       note: "Sweep",
@@ -189,22 +161,12 @@ describe("scheduled tasks: management", () => {
     const s = await create({ toUserIds: [ids.erin] });
     const today = businessClock(new Date()).date;
     const stmts = Array.from({ length: 51 }, (_, i) => {
-      const d = new Date(Date.parse(`${today}T00:00:00Z`) - i * 86_400_000)
-        .toISOString()
-        .slice(0, 10);
+      const d = new Date(Date.parse(`${today}T00:00:00Z`) - i * 86_400_000).toISOString().slice(0, 10);
       const done = i % 2 === 1;
       return env.DB.prepare(
         `INSERT INTO task_cards (from_user, to_user, note, due_kind, due_date, status, created_at, done_at, schedule_id)
          VALUES (?, ?, 'x', 'date', ?, ?, ?, ?, ?)`,
-      ).bind(
-        ids.ana,
-        ids.erin,
-        d,
-        done ? "done" : "open",
-        `${d}T13:00:00Z`,
-        done ? `${d}T15:40:00Z` : null,
-        s.id,
-      );
+      ).bind(ids.ana, ids.erin, d, done ? "done" : "open", `${d}T13:00:00Z`, done ? `${d}T15:40:00Z` : null, s.id);
     });
     await env.DB.batch(stmts);
     const get = async (who: string, page: number) =>
@@ -234,18 +196,14 @@ describe("scheduled tasks: management", () => {
 function local(date: string, hhmm: string): string {
   const noon = businessClock(new Date(`${date}T12:00:00Z`));
   const offsetH = 12 - Number(noon.time.slice(0, 2));
-  return new Date(
-    Date.parse(`${date}T${hhmm}:00Z`) + offsetH * 3_600_000,
-  ).toISOString();
+  return new Date(Date.parse(`${date}T${hhmm}:00Z`) + offsetH * 3_600_000).toISOString();
 }
 const MON_0705 = local("2026-12-14", "07:05");
 const MON_0655 = local("2026-12-14", "06:55");
 const gen = (at: string) => generateScheduledTasks(env, new Date(at));
 const cardsOf = async (scheduleId: number) =>
   (
-    await env.DB.prepare(
-      "SELECT to_user, from_user, due_kind, due_date, seen_at, status FROM task_cards WHERE schedule_id = ? ORDER BY to_user",
-    )
+    await env.DB.prepare("SELECT to_user, from_user, due_kind, due_date, seen_at, status FROM task_cards WHERE schedule_id = ? ORDER BY to_user")
       .bind(scheduleId)
       .all<{
         to_user: number;
@@ -256,14 +214,8 @@ const cardsOf = async (scheduleId: number) =>
         status: string;
       }>()
   ).results;
-const inbox = async (who: string) =>
-  (await (
-    await api("/api/task-cards?box=inbox", { cookie: cookie[who] })
-  ).json()) as TaskCardDTO[];
-const summary = async (who: string) =>
-  (await (
-    await api("/api/my-cards/summary", { cookie: cookie[who] })
-  ).json()) as MyCardsSummary;
+const inbox = async (who: string) => (await (await api("/api/task-cards?box=inbox", { cookie: cookie[who] })).json()) as TaskCardDTO[];
+const summary = async (who: string) => (await (await api("/api/my-cards/summary", { cookie: cookie[who] })).json()) as MyCardsSummary;
 
 describe("scheduled tasks: the cron makes the cards", () => {
   it("one card per recipient, once a day, new for them", async () => {
@@ -298,9 +250,7 @@ describe("scheduled tasks: the cron makes the cards", () => {
     const s = await create({ startsOn: "2026-12-14", time: "07:00" });
     expect(await gen(MON_0655)).toBe(0);
     expect(await gen(local("2026-12-14", "09:00"))).toBe(1);
-    expect((await cardsOf(s.id)).map((c) => c.due_date)).toEqual([
-      "2026-12-14",
-    ]);
+    expect((await cardsOf(s.id)).map((c) => c.due_date)).toEqual(["2026-12-14"]);
   });
 
   it("skips weekends, days after Ends, paused and deleted schedules", async () => {
@@ -323,15 +273,9 @@ describe("scheduled tasks: the cron makes the cards", () => {
 
   it("missed days are not made later", async () => {
     const s = await create({ startsOn: "2026-12-01" });
-    await env.DB.prepare(
-      "UPDATE scheduled_tasks SET last_date = '2026-12-09' WHERE id = ?",
-    )
-      .bind(s.id)
-      .run();
+    await env.DB.prepare("UPDATE scheduled_tasks SET last_date = '2026-12-09' WHERE id = ?").bind(s.id).run();
     expect(await gen(MON_0705)).toBe(1);
-    expect((await cardsOf(s.id)).map((c) => c.due_date)).toEqual([
-      "2026-12-14",
-    ]);
+    expect((await cardsOf(s.id)).map((c) => c.due_date)).toEqual(["2026-12-14"]);
   });
 
   it("a deactivated recipient gets nothing, the others still do", async () => {
@@ -339,9 +283,7 @@ describe("scheduled tasks: the cron makes the cards", () => {
       toUserIds: [ids.erin, ids.finn],
       startsOn: "2026-12-01",
     });
-    await env.DB.prepare("UPDATE users SET active = 0 WHERE id = ?")
-      .bind(ids.finn)
-      .run();
+    await env.DB.prepare("UPDATE users SET active = 0 WHERE id = ?").bind(ids.finn).run();
     expect(await gen(MON_0705)).toBe(1);
     expect((await cardsOf(s.id)).map((c) => c.to_user)).toEqual([ids.erin]);
   });
@@ -350,16 +292,8 @@ describe("scheduled tasks: the cron makes the cards", () => {
     const s = await create({ startsOn: "2026-12-01" });
     const today = businessClock(new Date()).date;
     const lastDate = async () =>
-      (await env.DB.prepare(
-        "SELECT last_date FROM scheduled_tasks WHERE id = ?",
-      )
-        .bind(s.id)
-        .first<{ last_date: string | null }>())!.last_date;
-    await env.DB.prepare(
-      "UPDATE scheduled_tasks SET last_date = ? WHERE id = ?",
-    )
-      .bind(today, s.id)
-      .run();
+      (await env.DB.prepare("SELECT last_date FROM scheduled_tasks WHERE id = ?").bind(s.id).first<{ last_date: string | null }>())!.last_date;
+    await env.DB.prepare("UPDATE scheduled_tasks SET last_date = ? WHERE id = ?").bind(today, s.id).run();
     await api(`/api/scheduled-tasks/${s.id}`, {
       method: "PUT",
       cookie: cookie.ana,
@@ -418,17 +352,9 @@ describe("scheduled tasks: the cron makes the cards", () => {
       ).status,
     ).toBe(200);
     expect((await summary("ana")).doneTasks).toBe(0);
-    expect(
-      await (
-        await api("/api/task-cards?box=sent", { cookie: cookie.ana })
-      ).json(),
-    ).toEqual([]);
+    expect(await (await api("/api/task-cards?box=sent", { cookie: cookie.ana })).json()).toEqual([]);
     const history = async (who: string) =>
-      (
-        (await (
-          await api("/api/task-cards?box=history", { cookie: cookie[who] })
-        ).json()) as TaskHistoryPage
-      ).items;
+      ((await (await api("/api/task-cards?box=history", { cookie: cookie[who] })).json()) as TaskHistoryPage).items;
     expect(await history("ana")).toEqual([]);
     expect((await history("erin")).map((x) => x.id)).toEqual([t.id]);
   });
@@ -437,17 +363,9 @@ describe("scheduled tasks: the cron makes the cards", () => {
     const s = await create({ startsOn: "2026-01-01", time: "00:00" });
     await clearConnection();
     const ctx = createExecutionContext();
-    await worker.scheduled!(
-      createScheduledController({ cron: "*/5 * * * *" }),
-      env,
-      ctx,
-    );
+    await worker.scheduled!(createScheduledController({ cron: "*/5 * * * *" }), env, ctx);
     await waitOnExecutionContext(ctx);
-    const row = await env.DB.prepare(
-      "SELECT last_date FROM scheduled_tasks WHERE id = ?",
-    )
-      .bind(s.id)
-      .first<{ last_date: string | null }>();
+    const row = await env.DB.prepare("SELECT last_date FROM scheduled_tasks WHERE id = ?").bind(s.id).first<{ last_date: string | null }>();
     expect(row?.last_date).toBe(businessClock(new Date()).date);
   });
 });

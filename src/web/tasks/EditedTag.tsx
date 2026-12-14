@@ -5,10 +5,7 @@ import { taskTime } from "./time";
 export function EditedTag({ task }: { task: TaskCardDTO }) {
   if (!task.editedAt) return null;
   return (
-    <span
-      title={`Edited ${taskTime(task.editedAt)}`}
-      className="rounded-md bg-black/10 px-1.5 py-px text-[10px] font-bold"
-    >
+    <span title={`Edited ${taskTime(task.editedAt)}`} className="rounded-md bg-black/10 px-1.5 py-px text-[10px] font-bold">
       Edited
     </span>
   );

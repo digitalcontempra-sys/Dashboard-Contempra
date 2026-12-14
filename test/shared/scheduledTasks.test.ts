@@ -17,57 +17,29 @@ const rule = (over: Partial<ScheduleRule> = {}): ScheduleRule => ({
   endsOn: null,
   ...over,
 });
-const hits = (r: ScheduleRule, from: string, days: number) =>
-  Array.from({ length: days }, (_, i) => addDays(from, i)).filter((d) =>
-    occursOn(r, d),
-  );
+const hits = (r: ScheduleRule, from: string, days: number) => Array.from({ length: days }, (_, i) => addDays(from, i)).filter((d) => occursOn(r, d));
 
 describe("occursOn", () => {
   it("every weekday: Monday to Friday, from the start date on", () => {
-    expect(hits(rule({ startsOn: "2026-12-15" }), "2026-12-14", 8)).toEqual([
-      "2026-12-15",
-      "2026-12-16",
-      "2026-12-17",
-      "2026-12-18",
-      "2026-12-21",
-    ]);
+    expect(hits(rule({ startsOn: "2026-12-15" }), "2026-12-14", 8)).toEqual(["2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-21"]);
   });
 
   it("stops after the end date", () => {
-    expect(hits(rule({ endsOn: "2026-12-16" }), "2026-12-14", 7)).toEqual([
-      "2026-12-14",
-      "2026-12-15",
-      "2026-12-16",
-    ]);
+    expect(hits(rule({ endsOn: "2026-12-16" }), "2026-12-14", 7)).toEqual(["2026-12-14", "2026-12-15", "2026-12-16"]);
   });
 
   it("weekly: the start date's day of the week", () => {
-    expect(hits(rule({ repeat: "weekly" }), "2026-12-14", 15)).toEqual([
-      "2026-12-14",
-      "2026-12-21",
-      "2026-12-28",
-    ]);
+    expect(hits(rule({ repeat: "weekly" }), "2026-12-14", 15)).toEqual(["2026-12-14", "2026-12-21", "2026-12-28"]);
   });
 
   it("weekly from a Saturday: the next Monday, never the weekend", () => {
-    expect(
-      hits(
-        rule({ repeat: "weekly", startsOn: "2026-12-12" }),
-        "2026-12-10",
-        14,
-      ),
-    ).toEqual(["2026-12-14", "2026-12-21"]);
+    expect(hits(rule({ repeat: "weekly", startsOn: "2026-12-12" }), "2026-12-10", 14)).toEqual(["2026-12-14", "2026-12-21"]);
   });
 
   it("monthly on the 31st: the last day of shorter months, a weekend moves to Monday", () => {
     const r = rule({ repeat: "monthly", startsOn: "2026-01-31" });
     // Jan 31 2026 is a Saturday → Mon Feb 2; Feb 28 is a Saturday → Mon Mar 2; Mar 31 Tue; Apr 30 Thu.
-    expect(hits(r, "2026-01-01", 125)).toEqual([
-      "2026-02-02",
-      "2026-03-02",
-      "2026-03-31",
-      "2026-04-30",
-    ]);
+    expect(hits(r, "2026-01-01", 125)).toEqual(["2026-02-02", "2026-03-02", "2026-03-31", "2026-04-30"]);
   });
 
   it("monthly on the 15th: a Sunday 15th moves to Monday the 16th", () => {
@@ -81,12 +53,8 @@ describe("occursOn", () => {
 describe("nextOccurrence", () => {
   it("finds the next day it applies, or null after the end", () => {
     expect(nextOccurrence(rule(), "2026-12-19")).toBe("2026-12-21");
-    expect(nextOccurrence(rule({ startsOn: "2027-01-04" }), "2026-12-19")).toBe(
-      "2027-01-04",
-    );
-    expect(
-      nextOccurrence(rule({ endsOn: "2026-12-18" }), "2026-12-19"),
-    ).toBeNull();
+    expect(nextOccurrence(rule({ startsOn: "2027-01-04" }), "2026-12-19")).toBe("2027-01-04");
+    expect(nextOccurrence(rule({ endsOn: "2026-12-18" }), "2026-12-19")).toBeNull();
   });
 });
 

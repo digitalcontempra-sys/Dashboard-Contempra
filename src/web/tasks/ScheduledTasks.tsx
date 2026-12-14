@@ -1,8 +1,4 @@
-import {
-  useInfiniteQuery,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { dayLabel, timeLabel } from "../../shared/scheduledTasks";
@@ -20,12 +16,9 @@ const TASK_STYLE = {
   color: "var(--task-ink)",
 };
 
-const status = (s: ScheduledTaskDTO) =>
-  s.paused ? "Paused" : s.next ? `Next: ${dayLabel(s.next)}` : "Ended";
-const dates = (s: ScheduledTaskDTO) =>
-  `Starts ${dayLabel(s.startsOn)}${s.endsOn ? ` · Ends ${dayLabel(s.endsOn)}` : ""}`;
-const recipients = (s: ScheduledTaskDTO, meId: number | undefined) =>
-  `To ${s.to.map((t) => (t.id === meId ? "Me" : t.name)).join(", ")}`;
+const status = (s: ScheduledTaskDTO) => (s.paused ? "Paused" : s.next ? `Next: ${dayLabel(s.next)}` : "Ended");
+const dates = (s: ScheduledTaskDTO) => `Starts ${dayLabel(s.startsOn)}${s.endsOn ? ` · Ends ${dayLabel(s.endsOn)}` : ""}`;
+const recipients = (s: ScheduledTaskDTO, meId: number | undefined) => `To ${s.to.map((t) => (t.id === meId ? "Me" : t.name)).join(", ")}`;
 
 /** My schedules (an admin: everyone's), newest first. Opening one manages it. */
 export function ScheduledList() {
@@ -36,15 +29,10 @@ export function ScheduledList() {
     queryFn: () => api<ScheduledTaskDTO[]>("/api/scheduled-tasks"),
   });
 
-  if (list.error)
-    return <p className="py-6 text-danger">{(list.error as Error).message}</p>;
+  if (list.error) return <p className="py-6 text-danger">{(list.error as Error).message}</p>;
   if (!list.data) return null;
   if (list.data.length === 0) {
-    return (
-      <div className="card px-6 py-14 text-center text-text-2">
-        No scheduled tasks yet. Choose Repeat in New Task Card.
-      </div>
-    );
+    return <div className="card px-6 py-14 text-center text-text-2">No scheduled tasks yet. Choose Repeat in New Task Card.</div>;
   }
   const open = list.data.find((s) => s.id === openId) ?? null;
   return (
@@ -57,47 +45,25 @@ export function ScheduledList() {
               className="flex w-full min-w-0 flex-col items-start gap-1 px-4 py-3 text-left hover:bg-surface-2"
               onClick={() => setOpenId(s.id)}
             >
-              <span className="line-clamp-2 text-sm font-semibold break-words">
-                {s.note}
-              </span>
+              <span className="line-clamp-2 text-sm font-semibold break-words">{s.note}</span>
               <span className="text-sm text-text-2">{`${s.label} · ${timeLabel(s.time)}`}</span>
-              <span className="text-xs text-text-2">
-                {recipients(s, user?.id)}
-              </span>
+              <span className="text-xs text-text-2">{recipients(s, user?.id)}</span>
               <span className="text-xs text-text-3">{dates(s)}</span>
               <span className="flex flex-wrap items-center gap-2">
-                <span
-                  className={`text-xs font-semibold ${s.paused ? "text-text-3" : "text-ok"}`}
-                >
-                  {status(s)}
-                </span>
-                {s.createdBy.id !== user?.id && (
-                  <span className="text-xs text-text-3">{`By ${s.createdBy.name}`}</span>
-                )}
+                <span className={`text-xs font-semibold ${s.paused ? "text-text-3" : "text-ok"}`}>{status(s)}</span>
+                {s.createdBy.id !== user?.id && <span className="text-xs text-text-3">{`By ${s.createdBy.name}`}</span>}
               </span>
             </button>
           </li>
         ))}
       </ul>
-      {open && (
-        <ScheduleView
-          key={open.id}
-          schedule={open}
-          onClose={() => setOpenId(null)}
-        />
-      )}
+      {open && <ScheduleView key={open.id} schedule={open} onClose={() => setOpenId(null)} />}
     </>
   );
 }
 
 /** One schedule: its details, Edit / Pause or Resume / Delete, and the cards it made. */
-export function ScheduleView({
-  schedule: s,
-  onClose,
-}: {
-  schedule: ScheduledTaskDTO;
-  onClose: () => void;
-}) {
+export function ScheduleView({ schedule: s, onClose }: { schedule: ScheduledTaskDTO; onClose: () => void }) {
   const qc = useQueryClient();
   const { user } = useAuth();
   const [editing, setEditing] = useState(false);
@@ -110,23 +76,16 @@ export function ScheduleView({
 
   useEffect(() => {
     closeRef.current?.focus();
-    const onKey = (e: KeyboardEvent) =>
-      e.key === "Escape" &&
-      isTopDialog(dialogRef.current) &&
-      onCloseRef.current();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && isTopDialog(dialogRef.current) && onCloseRef.current();
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, []);
 
   const history = useInfiniteQuery({
     queryKey: ["scheduled-tasks", s.id, "history"],
-    queryFn: ({ pageParam }) =>
-      api<ScheduleHistoryPage>(
-        `/api/scheduled-tasks/${s.id}/history?page=${pageParam}`,
-      ),
+    queryFn: ({ pageParam }) => api<ScheduleHistoryPage>(`/api/scheduled-tasks/${s.id}/history?page=${pageParam}`),
     initialPageParam: 1,
-    getNextPageParam: (last, pages) =>
-      last.hasMore ? pages.length + 1 : undefined,
+    getNextPageParam: (last, pages) => (last.hasMore ? pages.length + 1 : undefined),
   });
 
   async function act(path: string, method: "POST" | "DELETE", close = false) {
@@ -146,11 +105,7 @@ export function ScheduleView({
   const items = history.data?.pages.flatMap((p) => p.items) ?? [];
   return (
     <div className="fixed inset-0 z-40 flex items-end justify-center sm:items-center sm:p-6">
-      <div
-        className="animate-fade-in absolute inset-0 bg-black/25 backdrop-blur-[3px]"
-        onClick={onClose}
-        aria-hidden="true"
-      />
+      <div className="animate-fade-in absolute inset-0 bg-black/25 backdrop-blur-[3px]" onClick={onClose} aria-hidden="true" />
       <section
         ref={dialogRef}
         role="dialog"
@@ -161,9 +116,7 @@ export function ScheduleView({
       >
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
-            <span className="rounded-md bg-black/10 px-1.5 py-px text-[10px] font-black uppercase tracking-wide">
-              Scheduled
-            </span>
+            <span className="rounded-md bg-black/10 px-1.5 py-px text-[10px] font-black uppercase tracking-wide">Scheduled</span>
             <p className="mt-2 text-sm font-semibold opacity-80">{`${s.label} · ${timeLabel(s.time)}`}</p>
           </div>
           <button
@@ -176,9 +129,7 @@ export function ScheduleView({
             <Icon name="close" className="size-4" />
           </button>
         </div>
-        <p className="mt-3 text-[16px] leading-relaxed break-words whitespace-pre-wrap">
-          {s.note}
-        </p>
+        <p className="mt-3 text-[16px] leading-relaxed break-words whitespace-pre-wrap">{s.note}</p>
         <p className="mt-2 text-sm">{recipients(s, user?.id)}</p>
         <p className="text-sm opacity-80">{dates(s)}</p>
         <p className="mt-1 text-sm font-semibold">{status(s)}</p>
@@ -193,9 +144,7 @@ export function ScheduleView({
             className="btn-ghost"
             disabled={busy}
             onClick={() =>
-              window.confirm(
-                "Delete this schedule? Cards already sent stay.",
-              ) && void act(`/api/scheduled-tasks/${s.id}`, "DELETE", true)
+              window.confirm("Delete this schedule? Cards already sent stay.") && void act(`/api/scheduled-tasks/${s.id}`, "DELETE", true)
             }
           >
             Delete
@@ -204,52 +153,27 @@ export function ScheduleView({
             type="button"
             className="btn-ghost"
             disabled={busy}
-            onClick={() =>
-              void act(
-                `/api/scheduled-tasks/${s.id}/${s.paused ? "resume" : "pause"}`,
-                "POST",
-              )
-            }
+            onClick={() => void act(`/api/scheduled-tasks/${s.id}/${s.paused ? "resume" : "pause"}`, "POST")}
           >
             {s.paused ? "Resume" : "Pause"}
           </button>
-          <button
-            type="button"
-            className="btn-primary"
-            disabled={busy}
-            onClick={() => setEditing(true)}
-          >
+          <button type="button" className="btn-primary" disabled={busy} onClick={() => setEditing(true)}>
             Edit
           </button>
         </div>
 
-        <h3 className="mt-5 mb-2 text-xs font-semibold uppercase tracking-wide opacity-70">
-          History
-        </h3>
-        {history.error && (
-          <p className="text-sm text-danger">
-            {(history.error as Error).message}
-          </p>
-        )}
-        {history.data && items.length === 0 && (
-          <p className="text-sm opacity-70">No cards yet.</p>
-        )}
+        <h3 className="mt-5 mb-2 text-xs font-semibold uppercase tracking-wide opacity-70">History</h3>
+        {history.error && <p className="text-sm text-danger">{(history.error as Error).message}</p>}
+        {history.data && items.length === 0 && <p className="text-sm opacity-70">No cards yet.</p>}
         {items.length > 0 && (
-          <ul
-            aria-label="Schedule history"
-            className="divide-y divide-black/10 rounded-xl bg-black/5"
-          >
+          <ul aria-label="Schedule history" className="divide-y divide-black/10 rounded-xl bg-black/5">
             {items.map((h) => (
               <li key={h.id} className="px-3 py-2 text-sm">
                 {`${dayLabel(h.date)} · ${firstName(h.to.name)} · `}
                 {h.status === "done" ? (
                   <span className="font-semibold text-ok">{`Done ${weekdayTime(h.doneAt ?? h.date)}`}</span>
                 ) : (
-                  <span
-                    className={`font-semibold ${h.overdue ? "text-danger" : ""}`}
-                  >
-                    Open
-                  </span>
+                  <span className={`font-semibold ${h.overdue ? "text-danger" : ""}`}>Open</span>
                 )}
               </li>
             ))}
@@ -257,26 +181,14 @@ export function ScheduleView({
         )}
         {history.hasNextPage && (
           <div className="mt-3 flex justify-center">
-            <button
-              type="button"
-              className="btn-ghost"
-              disabled={history.isFetchingNextPage}
-              onClick={() => void history.fetchNextPage()}
-            >
+            <button type="button" className="btn-ghost" disabled={history.isFetchingNextPage} onClick={() => void history.fetchNextPage()}>
               Show more
             </button>
           </div>
         )}
         {/* Portal: this sheet animates with a transform, which would trap a fixed overlay inside it. */}
         {editing &&
-          createPortal(
-            <NewTaskCardDialog
-              schedule={s}
-              onClose={() => setEditing(false)}
-              onSent={() => setEditing(false)}
-            />,
-            document.body,
-          )}
+          createPortal(<NewTaskCardDialog schedule={s} onClose={() => setEditing(false)} onSent={() => setEditing(false)} />, document.body)}
       </section>
     </div>
   );
