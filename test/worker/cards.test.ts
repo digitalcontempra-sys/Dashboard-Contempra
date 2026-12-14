@@ -221,6 +221,9 @@ describe("card actions", () => {
   it("two Continues at once: one wins, the other is told who moved it", async () => {
     await staffWith("erin", "printer_roll");
     const d = await createDocket(manager, route("designer", "printer_roll"));
+    await env.DB.prepare("UPDATE cards SET fields_json = ? WHERE role_id = 'designer'")
+      .bind(JSON.stringify({ designed: true, exported: true, file: "Logo.pdf" }))
+      .run();
     const [c] = await cardsOf(d.workOrder);
     const body = { version: c.version, to: [{ userId: ids.erin, instruction: "Print" }] };
     const [a, b] = await Promise.all([post(`/api/cards/${c.id}/continue`, manager, body), post(`/api/cards/${c.id}/continue`, manager, body)]);

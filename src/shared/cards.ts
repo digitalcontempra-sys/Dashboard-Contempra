@@ -92,7 +92,16 @@ const FILE: FieldSpec = {
 };
 
 export const CARD_FIELDS: Record<string, FieldSpec[]> = {
-  designer: [check("sentProof", "Sent proof"), check("proofApproved", "Proof approved"), check("onHold", "On hold"), text("note", "Note"), text("file", "File")],
+  designer: [
+    check("designed", "Designed", true),
+    check("exported", "Exported", true),
+    check("sentProof", "Sent proof"),
+    check("proofApproved", "Proof approved"),
+    check("onHold", "On hold"),
+    text("note", "Note"),
+    // The name printers and cutters look for first; shown on every card of the docket.
+    text("file", "File name", true),
+  ],
   printer_roll: [
     check("printed", "Printed", true),
     { key: "machine", label: "Machine", kind: "catalog" },

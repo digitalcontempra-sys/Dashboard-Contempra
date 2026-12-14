@@ -38,31 +38,37 @@ Nuevo componente combobox (propio, sin librerías):
 
 ## 4. Nombre de archivo visible en todas las cards
 
-- El campo `File` de la card de Designer pasa a llamarse **`File name`**, obligatorio (★): sin él, Continue / Done / Proof sent / Sample sent quedan bloqueados con `Enter the file name to continue`.
+- El campo `File` de la card de Designer pasa a llamarse **`File name`**, obligatorio (★): sin él, Continue / Done / Proof sent quedan bloqueados con `Fill in "File name" to continue` (Sample sent no aplica a Designer).
   (Proof sent / Sample sent hoy no aplican blockers; este sí aplica, porque el cliente aprueba ese archivo.)
-- Se **prellena** con el `SAVED AS` del docket (`form.savedAs`, lo escribe quien crea el docket) mientras el diseñador no haya escrito nada. El diseñador lo confirma o lo cambia.
+- Se **prellena**: al crear una card de Designer se copia el `SAVED AS` del docket (`form.savedAs`, lo escribe quien crea el docket) en `File name`. El diseñador lo confirma o lo cambia.
 - **Se muestra arriba en todas las cards del docket** (cabecera de la card abierta y en el tile), en letra destacada: `File: <nombre>`.
   - Fuente: el `File name` de la card de Designer más reciente del docket con valor; si no hay, el `SAVED AS` del docket; si no hay ninguno, no se muestra nada.
   - Se ve también en Read Docket (grupo Work).
 - El valor de la card no se copia de vuelta al `SAVED AS` del docket (decisión mía: evita choques de versión con la edición del docket). El PDF sigue mostrando el `SAVED AS`.
 - Staff lo ven (no es un precio).
 
-## 5. Proof sent: la card se queda con el diseñador
+## 5. Proof sent / Sample sent: la card se queda con quien la tiene
 
-Hoy `Proof sent` deja la card del diseñador en `waiting` y reactiva la card del creador con `Waiting for design approval`.
-Pero el cliente responde al diseñador, no al creador. Nuevo flujo:
+Hoy `Proof sent` / `Sample sent` dejan la card en `waiting` y reactivan la card del creador con
+`Waiting for design approval` / `Waiting for sample approval`. Pero el cliente responde a quien
+mandó la prueba o la muestra, no al creador. Nuevo flujo (Designer y las áreas de muestra:
+Printer Roll, Printer FB, Laminate Roll, Liquid Lam):
 
-- `Proof sent` **no** toca la card del creador. La card del diseñador sigue siendo suya, marcada **en espera del cliente** (`stage = waiting_client`).
-  - En My Cards y en el Board se ve con la etiqueta `Waiting for client` y no titila como nueva.
-  - Columna K = el diseñador; STATUS = `Waiting for design approval`.
-  - Docket Tracking: `proof sent to client` (las líneas viejas `proof sent, back to …` no cambian).
+- `Proof sent` / `Sample sent` **no** tocan la card del creador. La card sigue activa, con la misma
+  persona, marcada **en espera del cliente** (columna nueva `cards.waiting_client` = `proof` | `sample`,
+  migración 0025; no se usa `stage`, que identifica la card del creador).
+  - My Cards, Board y Now with: etiqueta `Waiting for client`.
+  - Columna K = esa persona; STATUS = `Waiting for design approval` / `Waiting for sample approval`.
+  - History y Docket Tracking: `proof sent to client` / `sample sent to client` (las líneas viejas `proof sent, back to …` no cambian).
+  - No llena la fila de LABOUR (la card no terminó; se llena con Done / Continue como siempre).
+- Proof sent pide `Designed` y `File name` (Sample sent no pide nada, como hoy).
 - En espera, la card ofrece:
-  - `Approved`: quita la espera y marca `Proof approved`; el diseñador sigue con Continue / Done como siempre.
-  - `Proof sent` de nuevo (otra versión de la prueba): queda en espera, línea nueva en History.
-  - Puede seguir editando campos.
-- El blocker de `Proof approved` (cuando la docket lo pide) sigue igual.
-- Los dockets que hoy ya tienen la card del creador en `Waiting for design approval` siguen con el flujo viejo hasta cerrarse (no se migran).
-- `Sample sent` (Printer Roll, Printer FB, Laminate Roll, Liquid Lam): **pendiente de confirmar con el dueño** si cambia igual o sigue volviendo al creador.
+  - `Approved`: quita la espera (History `approved`); en Designer marca también `Proof approved`.
+  - `Proof sent` / `Sample sent` de nuevo (otra versión): sigue en espera, línea nueva en History.
+  - Editar campos y `← Send back` (quita la espera).
+- Continue y Done en espera: bloqueados con `Waiting for the client. Press Approved first.` (decisión mía: queda registro de la aprobación).
+- Reassign mantiene la espera; Take back la quita.
+- Los dockets que hoy ya tienen la card del creador en `Waiting for design/sample approval` terminan con el flujo viejo (no se migran; `Approved → Continue` del creador sigue existiendo).
 
 ## Fuera de alcance
 

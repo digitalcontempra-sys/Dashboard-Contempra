@@ -47,7 +47,9 @@ A production dashboard for **Contempra Signs** (a sign shop in Winnipeg). It sit
 - **Production cards (hand to hand, like the paper docket).** The creator sends the new docket to one or more people, each with a `What to do` note. Each card belongs to one person, in one area (or `General` for people without one), with:
   - required fields (★);
   - `I'm on it`, `Continue →` (to one or more people, each with `What to do`), `Done` (back to the creator), `← Send back` (with a reason, to whoever handed it over);
-  - `Proof sent` (Designer) / `Sample sent` (Printer Roll, Printer FB, Laminate Roll, Liquid Lam): back to the creator, waiting for the client;
+  - `Proof sent` (Designer) / `Sample sent` (Printer Roll, Printer FB, Laminate Roll, Liquid Lam): the card **stays with its person**, waiting for the client (`cards.waiting_client` = `proof` | `sample`, tag `Waiting for client`; K = that person, STATUS `Waiting for design/sample approval`; Tracking `proof sent to client`). `Approved` (`POST /api/cards/:id/approved`) ends the wait (Designer: also `Proof approved`); Continue / Done are blocked until then; no LABOUR row. Proof sent needs `Designed` + `File name`. Old dockets whose creator's card waits (`waiting_design` / `waiting_sample`) still finish with `Approved → Continue`. Spec `2026-12-14-quick-fixes-design.md`;
+  - **Designer** has `Designed` ★, `Exported` ★ and `File name` ★ (prefilled from the docket's SAVED AS on a new designer card). Every card, its tile and Read Docket show `File: <name>` (`header.fileName` / `fileName`: newest designer card's File name, else SAVED AS);
+  - Material fields use `Combobox` (`src/web/components/Combobox.tsx`): round arrow always visible, typing filters, free text allowed;
   - on the creator's card: `Close docket` (when `Ready to close`) or `Approved → Continue`;
   - Admin `Restore` (Production tab of a docket; it also reopens a taken-back card);
   - **Now with** (Edit Docket, docket in production, Admin/Manager; spec `2026-12-08-now-with-reassign-design.md`): the active hand-off cards (not the creator's) with **Reassign** (same area, people/teams found with "Search people", optional note = new What to do; fields kept, claim cleared, Starting for the new owner), **Take back** (confirm; the card becomes `done` + `withdrawn_at`, shown as `Taken back`; the creator's card reactivates) and **Send to someone else** (HandoffPicker, cards from the creator's card). Routes `GET /api/virtual-dockets/:wo/now-with`, `POST /api/virtual-dockets/:wo/send`, `POST /api/cards/:id/reassign`, `POST /api/cards/:id/take-back` (403 Staff, 409 stale version). Whoever loses the card gets a notice (`card_notices`, in `/api/my-cards/summary` `notices` + `newCount`; My Cards banner, `Got it` → `POST /api/card-notices/seen`);
@@ -149,7 +151,7 @@ src/web/
   components/          Layout (nav, badge, sound toggle), DocketList, DocketDetail (tabs), DocketHistory, AreaChip/AreaLegend, BucketChip
   billing/             NonBilledTable, Pagination, exportXlsx (Non Billed Jobs)
   docket/              DocketPaper (paper replica), ProductionPanel (route editor), DocketPdf, afterSave
-migrations/            0001–0024 (D1; 0022–0023 = WhatsApp Assistant, 0024 = docket sticky notes). Add new ones as 0025_*.sql; never edit an applied one
+migrations/            0001–0025 (D1; 0022–0023 = WhatsApp Assistant, 0024 = docket sticky notes, 0025 = cards.waiting_client + cards trigger). Add new ones as 0026_*.sql; never edit an applied one
 data/catalogs/         material lists: roll-print, flatbed (Print FB), laminate (Laminate Roll)
 scripts/               publish.ps1, set-google-secrets.ps1, set-google-picker.ps1, dev-setup.mjs, create-admin.mjs, import-fixture.mjs, xlsx_to_values.py, go-live-reset.sql / go-live-reset-r2.mjs / go-live-r2-keys.sql / go-live-counts.sql
 test/                  shared/ (pure), worker/ (vitest-pool-workers + fakes), web/ (jsdom + mockApi)
@@ -185,7 +187,7 @@ test/                  shared/ (pure), worker/ (vitest-pool-workers + fakes), we
   - A card naming people is theirs whatever their areas (`canAct`, `visibleTo`); a team card (`[]`, old routes) is for the area's people.
   - Every move bumps the card's `version`. A second concurrent move gets 409 `This card was already moved by <name>.`
   - **Old routes:** the API still accepts `jobs` (route cards, `handoff = 0`), only for old data and tests; the app sends `handoff` instead. Editing a docket without `jobs` leaves its cards alone. Old `waiting` route cards are dropped at the first hand-off move.
-- **Continue blockers** live in `src/shared/cards.ts` (`continueBlocker`). The server enforces them on Continue and Done (not on Proof/Sample sent, not on the creator's card); the UI shows the same message.
+- **Continue blockers** live in `src/shared/cards.ts` (`continueBlocker`). The server enforces them on Continue and Done (not on the creator's card); Proof sent has its own `approvalBlocker` (`src/shared/handoff.ts`); the UI shows the same message.
 - **Docket completion:** only `Close docket` sets COMP (column D). Designer `On hold` sets HOLD (column E).
 - **Field saves** are debounced 1 s in the UI. They reach the sheet on the 5-minute cron; moves (claim, continue, send back) write at once.
 - **Dates:** always calendar inputs (`type="date"`, stored as YYYY-MM-DD). The server rejects free-text dates.
@@ -223,7 +225,7 @@ test/                  shared/ (pure), worker/ (vitest-pool-workers + fakes), we
    5. Have a fresh reviewer check the whole branch, and fix what it finds that matters.
    6. Ask "¿Hago merge a main y publico?"
 3. **Verification before saying "done":**
-   - `npx vitest run` passes (today 802 tests).
+   - `npx vitest run` passes (today 815 tests).
    - `npm run typecheck` is clean.
    - For UI changes, check the page in the local preview, including phone width 375 px: no horizontal scroll.
 4. **Commit messages:**

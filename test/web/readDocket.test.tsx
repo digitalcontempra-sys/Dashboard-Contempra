@@ -107,6 +107,14 @@ describe("Read Docket", () => {
     expect(panel.textContent).not.toMatch(/\$|100|Deposit/);
   });
 
+  it("shows the file name first in Work", async () => {
+    show(staffUser, dto({ fileName: "ACME-front.ai" }));
+    const panel = await openPanel();
+    const group = (await within(panel).findByRole("heading", { name: "Work" })).closest("section")!;
+    expect(within(group).getByText("File")).toBeInTheDocument();
+    expect(within(group).getByText("ACME-front.ai")).toBeInTheDocument();
+  });
+
   it("shows where Finishing left the job, with thumbnails, still without prices", async () => {
     show(
       staffUser,

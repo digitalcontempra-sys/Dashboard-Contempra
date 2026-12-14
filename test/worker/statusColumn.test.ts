@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { flushCardSheet, PRODUCTION_COLUMNS_VERSION, STAGE_HEADERS } from "../../src/worker/cards/sheetSync";
 import type { SheetGateway } from "../../src/worker/google/sheets";
 import { layoutAware, layoutReader, physicalCells, physicalRange } from "../../src/worker/sheet/layout";
-import { cardOf, docketForm, handDocket, move, newDocket, post, put, route, setupCards, teardownCards } from "./cardHelpers";
+import { cardOf, DESIGN_READY, docketForm, handDocket, move, newDocket, post, put, route, setDesignFields, setupCards, teardownCards } from "./cardHelpers";
 import { HEADER } from "./fixtures";
 import { api } from "./helpers";
 
@@ -135,6 +135,7 @@ describe("STATUS column", () => {
     const ira = await s.staffWith("ira", "designer");
     const d = await handDocket(s.manager, [{ userId: s.ids.ira, instruction: "Logo" }]);
     const wo = d.workOrder;
+    await setDesignFields(wo, DESIGN_READY);
     expect(row(wo)[13]).toBe(false); // Inv checkbox, now in N
     await flushCardSheet(env, wo);
     expect(ks(wo)).toEqual(["ira", "Starting"]);
@@ -143,11 +144,12 @@ describe("STATUS column", () => {
     await flushCardSheet(env, wo);
     expect(ks(wo)).toEqual(["ira", "In progress"]);
 
+    // The proof goes to the client; the docket stays with the designer.
     expect((await move(await cardOf(wo, s.ids.ira), "proof-sent", ira)).status).toBe(200);
     await flushCardSheet(env, wo);
-    expect(ks(wo)).toEqual(["mgr", "Waiting for design approval"]);
+    expect(ks(wo)).toEqual(["ira", "Waiting for design approval"]);
 
-    await move(await cardOf(wo, s.ids.mgr, { creator: true }), "continue", s.manager, { to: [{ userId: s.ids.ira, instruction: "Final" }] });
+    await move(await cardOf(wo, s.ids.ira), "approved", ira);
     await move(await cardOf(wo, s.ids.ira), "done", ira);
     await flushCardSheet(env, wo);
     expect(ks(wo)).toEqual(["mgr", "Ready to close"]);
@@ -163,6 +165,7 @@ describe("STATUS column", () => {
     const ira = await s.staffWith("ira", "designer");
     const cole = await s.staffWith("cole", "colex");
     const d = await handDocket(s.manager, [{ userId: s.ids.ira, instruction: "Logo" }]);
+    await setDesignFields(d.workOrder, DESIGN_READY);
     await move(await cardOf(d.workOrder, s.ids.ira), "continue", ira, { to: [{ userId: s.ids.cole, instruction: "Cut" }] });
     await move(await cardOf(d.workOrder, s.ids.cole), "send-back", cole, { reason: "Wrong size" });
     await flushCardSheet(env, d.workOrder);

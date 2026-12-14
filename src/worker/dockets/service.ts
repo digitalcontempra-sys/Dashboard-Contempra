@@ -1,6 +1,6 @@
 import { hasCards, parseHandoff, startHandoff } from "../cards/handoff";
 import { reconcileCards } from "../cards/service";
-import { packedAt } from "../cards/packed";
+import { docketFileName, packedAt } from "../cards/packed";
 import { queueCardSheet } from "../cards/sheetSync";
 import {
   cancelStamp,
@@ -165,6 +165,7 @@ async function toDto(db: D1Database, row: VirtualRow, jobs: ProductionJob[], act
     deletedAt: row.deleted_at,
     sheet: await sheetExtras(db, row.work_order),
     packed: await packedAt(db, row.work_order),
+    fileName: await docketFileName(db, row.work_order, form.savedAs),
     labourFills: fillsOf(row),
   };
 }

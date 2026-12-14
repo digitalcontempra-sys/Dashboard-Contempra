@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { BoardDTO, CardDTO, CardEventDTO, MyCardsSummary } from "../../src/shared/types";
-import { cardOf, handDocket, move, newDocket, post, put, route, setupCards, step, teardownCards } from "./cardHelpers";
+import { cardOf, DESIGN_READY, handDocket, move, newDocket, post, put, route, setDesignFields, setupCards, step, teardownCards } from "./cardHelpers";
 import { api } from "./helpers";
 
 let s: Awaited<ReturnType<typeof setupCards>>;
@@ -155,10 +155,12 @@ describe("History", () => {
     const erin = await s.staffWith("erin", "laminate_roll");
     const d = await handDocket(s.manager, [{ userId: s.ids.ira, instruction: "Logo" }]);
     const wo = d.workOrder;
+    await setDesignFields(wo, DESIGN_READY);
     await move(await cardOf(wo, s.ids.ira), "continue", ira, { to: [{ userId: s.ids.erin, instruction: "Laminate" }] });
     await move(await cardOf(wo, s.ids.erin), "send-back", erin, { reason: "Cut file missing" });
     await move(await cardOf(wo, s.ids.ira), "proof-sent", ira);
-    await move(await cardOf(wo, s.ids.mgr, { creator: true }), "continue", s.manager, { to: [{ userId: s.ids.erin, instruction: "Go" }] });
+    await move(await cardOf(wo, s.ids.ira), "approved", ira);
+    await move(await cardOf(wo, s.ids.ira), "continue", ira, { to: [{ userId: s.ids.erin, instruction: "Go" }] });
     await env.DB.prepare(`UPDATE cards SET fields_json = '{"laminated":true}' WHERE role_id = 'laminate_roll'`).run();
     await move(await cardOf(wo, s.ids.erin), "done", erin);
     const creator = await cardOf(wo, s.ids.mgr, { creator: true });
@@ -171,11 +173,10 @@ describe("History", () => {
       "Laminate · ira · Arrived",
       "Laminate · erin · Sent back to ira · Cut file missing",
       "Design · erin · Arrived",
-      "Design · ira · Proof sent",
-      "General · ira · Arrived",
-      "General · mgr · Approved",
-      "General · mgr · Continue → erin",
-      "Laminate · mgr · Arrived",
+      "Design · ira · Proof sent to client",
+      "Design · ira · Approved",
+      "Design · ira · Continue → erin",
+      "Laminate · ira · Arrived",
       "Laminate · erin · Done, back to mgr",
       "General · erin · Arrived",
       "General · mgr · Docket closed",

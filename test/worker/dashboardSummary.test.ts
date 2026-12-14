@@ -101,9 +101,13 @@ describe("GET /api/dashboard/summary", () => {
     const fresh = (await (await post("/api/virtual-dockets", s.manager, { form: docketForm({ body: "Wait" }), newOrder: true })).json()) as { workOrder: string };
     await env.DB.prepare("UPDATE virtual_dockets SET created_at = ?, updated_at = ? WHERE work_order = ?").bind(iso(72), iso(72), stale.workOrder).run();
     await env.DB.prepare("UPDATE virtual_dockets SET created_at = ?, updated_at = ? WHERE work_order = ?").bind(iso(72), iso(20), fresh.workOrder).run();
-    // (b) proof sent back to me (the creator): waiting for my approval.
+    // (b) an approval waiting on my creator's card (dockets from before proofs stayed with the designer).
     const proof = await handDocket(s.manager, [{ userId: s.ids.ira, roleId: "designer", instruction: "Logo" }]);
-    expect((await move(await cardOf(proof.workOrder, s.ids.ira), "proof-sent", ira)).status).toBe(200);
+    await env.DB.prepare("UPDATE cards SET fields_json = ? WHERE work_order = ?")
+      .bind(JSON.stringify({ designed: true, exported: true, file: "Logo.pdf" }), proof.workOrder)
+      .run();
+    expect((await move(await cardOf(proof.workOrder, s.ids.ira), "done", ira)).status).toBe(200);
+    await env.DB.prepare("UPDATE cards SET stage = 'waiting_design' WHERE work_order = ? AND stage IS NOT NULL").bind(proof.workOrder).run();
     // (c) a card sent back to me: I hand to Ira, Ira sends it back.
     const back = await handDocket(s.manager, [{ userId: s.ids.ira, roleId: "designer", instruction: "Logo" }]);
     expect((await move(await cardOf(back.workOrder, s.ids.ira), "send-back", ira, { reason: "Need size" })).status).toBe(200);

@@ -24,6 +24,8 @@ import {
   put,
   route,
   setupCards,
+  setDesignFields,
+  DESIGN_READY,
   step,
   teardownCards,
 } from "./cardHelpers";
@@ -197,6 +199,7 @@ describe("Stage columns", () => {
     const erin = await s.staffWith("erin", "printer_roll");
     const lee = await s.staffWith("lee", "laminate_roll");
     const d = await handDocket(s.manager, [{ userId: s.ids.ira, instruction: "Logo" }]);
+    await setDesignFields(d.workOrder, DESIGN_READY);
     await move(await cardOf(d.workOrder, s.ids.ira), "continue", ira, { to: [{ userId: s.ids.erin, instruction: "Print" }] });
     let c = await cardOf(d.workOrder, s.ids.erin);
     await put(`/api/cards/${c.id}/fields`, erin, { fields: { printed: true, file: "ok" }, version: c.version });
@@ -262,6 +265,7 @@ describe("Stage columns", () => {
     const ira = await s.staffWith("ira", "designer");
     const erin = await s.staffWith("erin", "printer_roll");
     const d = await handDocket(s.manager, [{ userId: s.ids.ira, instruction: "Logo" }]);
+    await setDesignFields(d.workOrder, DESIGN_READY);
     await flushCardSheet(env, d.workOrder);
     expect(sheetRow(d.workOrder)[10]).toBe("ira");
 
@@ -362,6 +366,7 @@ describe("Docket Tracking tab", () => {
     const ira = await s.staffWith("ira", "designer");
     const erin = await s.staffWith("erin", "printer_roll");
     const d = await handDocket(s.manager, [{ userId: s.ids.ira, instruction: "Logo" }]);
+    await setDesignFields(d.workOrder, DESIGN_READY);
     const wo = d.workOrder;
     await post(`/api/cards/${(await cardOf(wo, s.ids.ira)).id}/claim`, ira);
     await move(await cardOf(wo, s.ids.ira), "continue", ira, { to: [{ userId: s.ids.erin, instruction: "Print 2 banners 3x6" }] });
@@ -381,12 +386,14 @@ describe("Docket Tracking tab", () => {
     ]);
 
     await move(await cardOf(wo, s.ids.erin), "send-back", erin, { reason: "Wrong size" });
+    await setDesignFields(wo, DESIGN_READY);
     await move(await cardOf(wo, s.ids.ira), "proof-sent", ira);
-    await move(await cardOf(wo, s.ids.mgr, { creator: true }), "continue", s.manager, { to: [{ userId: s.ids.erin, instruction: "Print" }] });
+    await move(await cardOf(wo, s.ids.ira), "approved", ira);
+    await move(await cardOf(wo, s.ids.ira), "continue", ira, { to: [{ userId: s.ids.erin, instruction: "Print" }] });
     const p = await cardOf(wo, s.ids.erin);
     await put(`/api/cards/${p.id}/fields`, erin, { fields: { printed: true, file: "ok" }, version: p.version });
     await move({ ...p, version: p.version + 1 }, "sample-sent", erin);
-    await move(await cardOf(wo, s.ids.mgr, { creator: true }), "send-back", s.manager, { reason: "Too dark" });
+    await move(await cardOf(wo, s.ids.erin), "approved", erin);
     await move(await cardOf(wo, s.ids.erin), "done", erin);
     const creator = await cardOf(wo, s.ids.mgr, { creator: true });
     await move(creator, "close", s.manager);
@@ -394,12 +401,12 @@ describe("Docket Tracking tab", () => {
     await flushCardSheet(env, wo);
     expect(lines(wo).slice(6)).toEqual([
       ["erin", "returned to ira (Wrong size)"],
-      ["ira", "proof sent, back to mgr"],
-      ["mgr", "approved"],
-      ["mgr", "sent to erin (Print)"],
-      ["erin", "received from mgr"],
-      ["erin", "sample sent, back to mgr"],
-      ["mgr", "returned to erin (Too dark)"],
+      ["ira", "proof sent to client"],
+      ["ira", "approved"],
+      ["ira", "sent to erin (Print)"],
+      ["erin", "received from ira"],
+      ["erin", "sample sent to client"],
+      ["erin", "approved"],
       ["erin", "done, back to mgr"],
       ["mgr", "closed"],
       ["boss", "restored"],

@@ -1,11 +1,13 @@
 import { CARD_FIELDS, type CardFields, type FieldSpec } from "../../shared/cards";
+import { Combobox } from "../components/Combobox";
 import { PhotoField } from "./PhotoField";
 import flatbedMaterials from "../../../data/catalogs/flatbed-materials.json";
 import laminateMaterials from "../../../data/catalogs/laminate-materials.json";
 import rollMaterials from "../../../data/catalogs/roll-print-materials.json";
 
+// Most used first, then A–Z.
 const MATERIALS = [...rollMaterials.items]
-  .sort((a, b) => Number(b.favorite) - Number(a.favorite))
+  .sort((a, b) => Number(b.favorite) - Number(a.favorite) || a.name.localeCompare(b.name))
   .map((m) => m.name);
 const FLATBED_MATERIALS = flatbedMaterials.items.map((m) => m.name);
 const LAMINATE_MATERIALS = laminateMaterials.items.map((m) => m.name);
@@ -86,28 +88,25 @@ export function CardFieldsEditor({ roleId, values, onChange, disabled, placehold
             </div>
           );
         }
-        const list = s.kind === "catalog" ? `${id}-list` : undefined;
+        const value = typeof values[s.key] === "string" ? (values[s.key] as string) : "";
+        const options = s.kind === "catalog" && s.key === "material" ? materialsFor(roleId) : [];
         return (
           <div key={s.key}>
             <label htmlFor={id} className="mb-1 block text-[13px] font-medium text-text-2">
               {s.label}
               {required(s)}
             </label>
-            <input
-              id={id}
-              className="field"
-              list={list}
-              type={s.kind === "date" ? "date" : "text"}
-              value={typeof values[s.key] === "string" ? (values[s.key] as string) : ""}
-              placeholder={placeholders[s.key]}
-              onChange={(e) => onChange(s.key, e.target.value)}
-            />
-            {list && (
-              <datalist id={list}>
-                {(s.key === "material" ? materialsFor(roleId) : []).map((m) => (
-                  <option key={m} value={m} />
-                ))}
-              </datalist>
+            {options.length > 0 ? (
+              <Combobox id={id} value={value} options={options} placeholder={placeholders[s.key]} disabled={disabled} onChange={(v) => onChange(s.key, v)} />
+            ) : (
+              <input
+                id={id}
+                className="field"
+                type={s.kind === "date" ? "date" : "text"}
+                value={value}
+                placeholder={placeholders[s.key]}
+                onChange={(e) => onChange(s.key, e.target.value)}
+              />
             )}
           </div>
         );

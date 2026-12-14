@@ -34,6 +34,18 @@ async function started() {
 }
 
 describe("Now with", () => {
+  it("a card waiting for the client says so; Reassign keeps the wait, Take back ends it", async () => {
+    const { wo, ira, c } = await started();
+    expect((await move(c, "sample-sent", ira)).status).toBe(200);
+    expect((await nowWith(wo)).cards.map((x) => [x.holder, x.state])).toEqual([["ira", "Waiting for client"]]);
+    const w = await cardOf(wo, t.ids.ira);
+    expect((await move(w, "reassign", t.manager, { to: { userId: t.ids.seb } })).status).toBe(200);
+    const moved = await cardOf(wo, t.ids.seb);
+    expect(moved.waiting_client).toBe("sample");
+    expect((await move(moved, "take-back", t.manager)).status).toBe(200);
+    expect((await allCards(wo)).find((x) => x.id === moved.id)!.waiting_client).toBeNull();
+  });
+
   it("lists the active hand-off cards, not the creator's card, with who has them and their state", async () => {
     const { wo, c } = await started();
     await t.staffWith("gary", "installer");
@@ -109,7 +121,7 @@ describe("Reassign", () => {
 
   it("refuses the creator's card", async () => {
     const { wo, ira, c } = await started();
-    expect((await move(c, "sample-sent", ira)).status).toBe(200);
+    expect((await move(c, "send-back", ira, { reason: "Wrong size" })).status).toBe(200);
     const creator = await cardOf(wo, t.ids.mgr, { creator: true });
     expect(await errorOf(await move(creator, "reassign", t.manager, { to: { userId: t.ids.seb } }))).toBe("This card can't be reassigned.");
   });

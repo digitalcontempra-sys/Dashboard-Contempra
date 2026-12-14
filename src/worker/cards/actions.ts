@@ -73,6 +73,7 @@ export async function guardedUpdate(db: D1Database, card: CardRow, sql: string, 
 /** Blocks a move while the area's required (★) fields are missing. The creator's card has none. */
 export async function assertComplete(db: D1Database, card: CardRow): Promise<void> {
   if (card.stage) return;
+  if (card.waiting_client) throw new ServiceError(409, "Waiting for the client. Press Approved first.");
   const v = await db.prepare("SELECT form_json FROM virtual_dockets WHERE work_order = ?").bind(card.work_order).first<{ form_json: string }>();
   const proofRequired = v ? (JSON.parse(v.form_json) as { proofRequired?: boolean }).proofRequired === true : false;
   const blocker = continueBlocker(card.role_id, JSON.parse(card.fields_json) as CardFields, { proofRequired });

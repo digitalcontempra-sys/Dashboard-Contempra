@@ -12,6 +12,7 @@ import { todayInBusinessTz } from "../../shared/rules";
 import { Icon } from "../components/Icon";
 import { ReadDocket } from "../docket/ReadDocket";
 import { CardFieldsEditor } from "./fields";
+import { FileName } from "./FileName";
 import { emptyRow, HandoffPicker, rowsComplete, toTargets, type HandoffRow } from "./HandoffPicker";
 
 const SAVE_DELAY_MS = 1000;
@@ -43,7 +44,12 @@ export function CardView({ card: initial, onClose }: { card: CardDTO; onClose: (
 
   const active = card.status === "active";
   // The creator's card has no area fields; it only moves the docket on or closes it.
-  const blocker = card.stage ? null : continueBlocker(card.roleId, fields, { proofRequired: card.header.proofRequired });
+  // While the client has a proof or sample, Continue and Done wait for Approved (the server says the same).
+  const blocker = card.stage
+    ? null
+    : card.waitingClient
+      ? { message: "Waiting for the client. Press Approved first.", sendBackToDesign: false }
+      : continueBlocker(card.roleId, fields, { proofRequired: card.header.proofRequired });
 
   useEffect(() => {
     void api(`/api/cards/${initial.id}/seen`, { method: "POST" })
@@ -117,6 +123,8 @@ export function CardView({ card: initial, onClose }: { card: CardDTO; onClose: (
       const dto = await api<CardDTO>(`/api/cards/${card.id}/${path}`, { method: "POST", json: { ...json, version: version.current } });
       version.current = dto.version;
       setCard(dto);
+      // A card that stays open shows what the server set (Approved marks Proof approved).
+      if (!close) setFields(dto.fields);
       refresh();
       if (close) onClose();
     } catch (e) {
@@ -181,7 +189,11 @@ export function CardView({ card: initial, onClose }: { card: CardDTO; onClose: (
               {card.stage && card.status === "active" && (
                 <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-accent">{STAGE_STATUS[card.stage]}</span>
               )}
+              {card.waitingClient && card.status === "active" && (
+                <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-accent">Waiting for client</span>
+              )}
             </div>
+            {card.header.fileName && <FileName name={card.header.fileName} className="mt-2" />}
             <h2 className="mt-1.5 text-2xl font-bold tracking-tight">{card.header.customer ?? "—"}</h2>
             <p className="mt-0.5 text-[15px] text-text-2">
               {card.jobName}
@@ -341,6 +353,11 @@ export function CardView({ card: initial, onClose }: { card: CardDTO; onClose: (
               {(!card.claimedBy || claimedByOther) && (
                 <button type="button" className="btn-ghost" disabled={busy} onClick={() => void claim()}>
                   I'm on it
+                </button>
+              )}
+              {card.waitingClient && (
+                <button type="button" className="btn-primary" disabled={busy} onClick={() => void act("approved", {}, false)}>
+                  Approved
                 </button>
               )}
               {card.approval && (

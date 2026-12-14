@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -105,8 +105,31 @@ describe("CardView", () => {
     await waitFor(() => expect(calls.find((c) => c.url.pathname === "/api/cards/7/send-back")?.body).toEqual({ reason: "Wrong size", version: 0 }));
   });
 
+  it("shows the docket's file name at the top of every card", () => {
+    const { unmount } = show(handed({ header: { ...handed().header, fileName: "ACME-front.ai" } }));
+    expect(screen.getByText("File:")).toBeInTheDocument();
+    expect(screen.getByText("ACME-front.ai")).toBeInTheDocument();
+    unmount();
+    show(handed());
+    expect(screen.queryByText("File:")).toBeNull();
+  });
+
+  it("a card waiting for the client: Approved, another proof, no Continue or Done until then", async () => {
+    const card = handed({ roleId: "designer", approval: "proof", waitingClient: "proof", fields: { designed: true, exported: true, file: "A.ai" } });
+    const { calls } = show(card, { "POST /api/cards/7/approved": () => ({ ...card, waitingClient: null }) });
+    expect(screen.getByText("Waiting for client")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Continue →" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Done" })).toBeDisabled();
+    expect(screen.getByRole("status")).toHaveTextContent("Waiting for the client. Press Approved first.");
+    expect(screen.getByRole("button", { name: "Proof sent" })).toBeEnabled();
+    await userEvent.click(screen.getByRole("button", { name: "Approved" }));
+    await waitFor(() => expect(calls.some((c) => c.url.pathname === "/api/cards/7/approved")).toBe(true));
+  });
+
   it("the designer can send a proof; a printer a sample", async () => {
-    const { calls, unmount } = show(handed({ roleId: "designer", approval: "proof" }), { "POST /api/cards/7/proof-sent": () => handed({ status: "done" }) });
+    const { calls, unmount } = show(handed({ roleId: "designer", approval: "proof", fields: { designed: true, file: "A.ai" } }), {
+      "POST /api/cards/7/proof-sent": () => handed({ status: "done" }),
+    });
     expect(screen.queryByRole("button", { name: "Send to production →" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Proof sent" }));
     await waitFor(() => expect(calls.some((c) => c.url.pathname === "/api/cards/7/proof-sent")).toBe(true));
@@ -160,7 +183,12 @@ describe("CardView", () => {
   });
 
   it("Laminate Roll suggests the laminate list", () => {
-    const optionValues = () => [...document.querySelectorAll("#card-field-material-list option")].map((o) => (o as HTMLOptionElement).value);
+    const optionValues = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Show options" }));
+      const names = screen.getAllByRole("option").map((o) => o.textContent);
+      fireEvent.click(screen.getByRole("button", { name: "Hide options" }));
+      return names;
+    };
     show(makeCard({ roleId: "laminate_roll", nextRoleId: null }));
     expect(optionValues()).toEqual([
       "Gloss Lam",
@@ -176,7 +204,12 @@ describe("CardView", () => {
   });
 
   it("Print FB suggests flatbed materials; Print Roll keeps the roll list", () => {
-    const optionValues = () => [...document.querySelectorAll("#card-field-material-list option")].map((o) => (o as HTMLOptionElement).value);
+    const optionValues = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Show options" }));
+      const names = screen.getAllByRole("option").map((o) => o.textContent);
+      fireEvent.click(screen.getByRole("button", { name: "Hide options" }));
+      return names;
+    };
     const { unmount } = show(makeCard({ roleId: "printer_fb", nextRoleId: null }));
     expect(optionValues()).toEqual([
       "Coroplast",
@@ -195,8 +228,12 @@ describe("CardView", () => {
     ]);
     unmount();
     show(makeCard({ roleId: "printer_roll", nextRoleId: null }));
-    expect(optionValues()).toContain("1105 (Vehicle Wrap)");
-    expect(optionValues()).not.toContain("Coroplast");
+    const roll = optionValues();
+    expect(roll).toContain("1105 (Vehicle Wrap)");
+    expect(roll).toContain("Regular Mesh");
+    expect(roll).not.toContain("Coroplast");
+    // Most used first, then A–Z.
+    expect(roll.slice(0, 3)).toEqual(["1105 (Vehicle Wrap)", "3M white/white", "40C"]);
   });
 
   it("the installer Date is picked from a calendar", () => {

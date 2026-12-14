@@ -21,7 +21,12 @@ const title = (s: string) => s.charAt(0) + s.slice(1).toLowerCase();
 type Row = [label: string, value: ReactNode];
 
 /** The docket's rows, grouped; empty values are left out. Never any price (costs, totals, taxes, deposit). */
-function sections(stored: Partial<DocketForm>, sheet: VirtualDocketDTO["sheet"], packed: VirtualDocketDTO["packed"] | undefined): [string, Row[]][] {
+function sections(
+  stored: Partial<DocketForm>,
+  sheet: VirtualDocketDTO["sheet"],
+  packed: VirtualDocketDTO["packed"] | undefined,
+  fileName: string | null | undefined,
+): [string, Row[]][] {
   // A form saved by an older version may lack fields; fill them with blanks.
   const f: DocketForm = { ...emptyForm("", ""), ...stored };
   const keep = (rows: [string, ReactNode | null | undefined | false][]) =>
@@ -51,6 +56,7 @@ function sections(stored: Partial<DocketForm>, sheet: VirtualDocketDTO["sheet"],
     [
       "Work",
       keep([
+        ["File", fileName && <span className="font-mono font-semibold break-all">{fileName}</span>],
         ["Description", f.body.trim() && <span className="whitespace-pre-wrap">{f.body.trim()}</span>],
         ["Materials", list(materials)],
         ["Labour", list(labour)],
@@ -195,7 +201,7 @@ export function ReadDocket({ workOrder, onClose }: { workOrder: string; onClose:
             </p>
           )}
           {docket.data &&
-            sections(docket.data.form, docket.data.sheet ?? { notes: null }, docket.data.packed)
+            sections(docket.data.form, docket.data.sheet ?? { notes: null }, docket.data.packed, docket.data.fileName)
               .filter(([, rows]) => rows.length > 0)
               .map(([heading, rows]) => (
                 <section key={heading} className="mt-3 first:mt-0">

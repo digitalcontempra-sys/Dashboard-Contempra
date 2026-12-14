@@ -25,7 +25,8 @@ export async function listNowWith(env: Env, user: SessionUser, wo: string): Prom
   const db = env.DB;
   const { results } = await db
     .prepare(
-      `SELECT c.id, c.version, c.role_id, c.assignee_ids, c.team_id, c.returned_reason, uc.full_name AS claimed_name, tm.name AS team_name
+      `SELECT c.id, c.version, c.role_id, c.assignee_ids, c.team_id, c.returned_reason, c.waiting_client, uc.full_name AS claimed_name,
+         tm.name AS team_name
        FROM cards c LEFT JOIN users uc ON uc.id = c.claimed_by LEFT JOIN teams tm ON tm.id = c.team_id
        WHERE c.work_order = ? AND c.status = 'active' AND c.handoff = 1 AND c.stage IS NULL ORDER BY c.activated_at, c.id`,
     )
@@ -37,6 +38,7 @@ export async function listNowWith(env: Env, user: SessionUser, wo: string): Prom
       assignee_ids: string;
       team_id: number | null;
       returned_reason: string | null;
+      waiting_client: string | null;
       claimed_name: string | null;
       team_name: string | null;
     }>();
@@ -50,7 +52,7 @@ export async function listNowWith(env: Env, user: SessionUser, wo: string): Prom
       roleId: r.role_id,
       holder:
         r.claimed_name ?? r.team_name ?? (assigneeIds.length ? assigneeIds.map((id) => names.get(id) ?? "?").join(", ") : (AREA_LABEL[r.role_id] ?? r.role_id)),
-      state: r.claimed_name ? "In progress" : r.returned_reason ? "Returned" : "Starting",
+      state: r.waiting_client ? "Waiting for client" : r.claimed_name ? "In progress" : r.returned_reason ? "Returned" : "Starting",
       teamId: r.team_id,
       assigneeIds,
     };
@@ -152,7 +154,7 @@ export async function takeBackCard(env: Env, user: SessionUser, id: number, vers
   await guardedUpdate(
     db,
     card,
-    `status = 'done', done_by = ?, done_at = ?, withdrawn_at = ?, withdrawn_by = ?, claimed_by = NULL, returned_reason = NULL,
+    `status = 'done', done_by = ?, done_at = ?, withdrawn_at = ?, withdrawn_by = ?, claimed_by = NULL, returned_reason = NULL, waiting_client = NULL,
      returned_by = NULL, updated_at = ?`,
     user.id,
     now,

@@ -26,6 +26,7 @@ export const makeCard = (over: Partial<CardDTO> = {}): CardDTO => ({
   from: null,
   stage: null,
   approval: null,
+  waitingClient: null,
   header: {
     customer: "Encore Lounge",
     accountManager: "JB",
@@ -35,6 +36,7 @@ export const makeCard = (over: Partial<CardDTO> = {}): CardDTO => ({
     dueIso: "2026-11-12",
     dueRaw: null,
     proofRequired: false,
+    fileName: null,
   },
   ...over,
 });

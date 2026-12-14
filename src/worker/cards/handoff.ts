@@ -1,7 +1,9 @@
-import { AREA_LABEL } from "../../shared/cards";
+import { AREA_LABEL, type CardFields } from "../../shared/cards";
 import { WHOLE_DOCKET } from "../../shared/docketForm";
 import {
+  approvalBlocker,
   approvalKind,
+  type ClientWait,
   GENERAL_ROLE,
   parseTargets,
   SUBCONTRACT_ROLE,
@@ -91,10 +93,13 @@ export async function giveCard(
   } else {
     const row = await db
       .prepare(
+        // A new designer card starts with the docket's SAVED AS as its File name, for the designer to confirm.
         `INSERT INTO cards (work_order, job_sort, job_name, step, role_id, assignee_ids, status, instruction, from_user_id,
-           from_card_id, handoff, team_id, activated_at, updated_at)
+           from_card_id, handoff, team_id, activated_at, updated_at, fields_json)
          VALUES (?1, 0, ?2, (SELECT coalesce(max(step), -1) + 1 FROM cards WHERE work_order = ?1 AND job_sort = 0),
-           ?3, ?4, 'active', ?5, ?6, ?7, 1, ?8, ?9, ?9) RETURNING id`,
+           ?3, ?4, 'active', ?5, ?6, ?7, 1, ?8, ?9, ?9,
+           coalesce((SELECT json_object('file', trim(json_extract(form_json, '$.savedAs'))) FROM virtual_dockets
+             WHERE work_order = ?1 AND ?3 = 'designer' AND trim(coalesce(json_extract(form_json, '$.savedAs'), '')) != ''), '{}')) RETURNING id`,
       )
       .bind(wo, WHOLE_DOCKET, t.roleId, assignees, t.instruction || null, from.userId, from.cardId, t.team?.id ?? null, now)
       .first<{ id: number }>();
@@ -114,7 +119,8 @@ export async function startHandoff(db: D1Database, wo: string, actorId: number, 
   await queueCardSheet(db, wo);
 }
 
-const DONE_SQL = "status = 'done', done_by = ?, done_at = ?, claimed_by = NULL, returned_reason = NULL, returned_by = NULL, updated_at = ?";
+const DONE_SQL =
+  "status = 'done', done_by = ?, done_at = ?, claimed_by = NULL, returned_reason = NULL, returned_by = NULL, waiting_client = NULL, updated_at = ?";
 
 /** Who the docket returns to: whoever created it (or, for a docket born in the sheet, first saved it). */
 export async function creatorOf(db: D1Database, wo: string): Promise<number> {
@@ -211,29 +217,54 @@ export async function continueTo(env: Env, user: SessionUser, id: number, to: un
   return cardDTO(db, user.id, id);
 }
 
-const FINISH = {
-  done: { action: "done", stage: "ready_to_close" },
-  proof: { action: "proof_sent", stage: "waiting_design" },
-  sample: { action: "sample_sent", stage: "waiting_sample" },
-} as const;
-
-/** Done, Proof sent or Sample sent: my part ends and the docket goes back to its creator. */
-export async function finishCard(env: Env, user: SessionUser, id: number, kind: keyof typeof FINISH, version: unknown): Promise<CardDTO> {
+/** Done: my part ends and the docket goes back to its creator, Ready to close. */
+export async function finishCard(env: Env, user: SessionUser, id: number, version: unknown): Promise<CardDTO> {
   const db = env.DB;
   const card = await loadForAction(db, user, id);
   await assertFresh(db, card, version);
   if (card.stage) throw new ServiceError(400, "Use Close docket or Continue.");
-  if (kind !== "done" && approvalKind(card.role_id) !== kind) throw new ServiceError(400, `This card can't send a ${kind}.`);
-  // A proof or sample goes out before it is approved, so only Done needs the area's fields.
-  if (kind === "done") await assertComplete(db, card);
+  await assertComplete(db, card);
   // Before the card is marked done: without someone to return to, it must stay open.
   const creatorId = await creatorOf(db, card.work_order);
   const now = new Date().toISOString();
   await guardedUpdate(db, card, DONE_SQL, user.id, now, now);
   const labour = await planLabourFill(db, card, user.id, new Date(now));
-  await batchWithLabour(db, [eventStmt(db, card, card.work_order, FINISH[kind].action, user.id, now, { back: creatorId, ...labourDetail(labour) })], labour);
-  await returnToCreator(db, card.work_order, FINISH[kind].stage, { userId: user.id, cardId: card.id }, now);
+  await batchWithLabour(db, [eventStmt(db, card, card.work_order, "done", user.id, now, { back: creatorId, ...labourDetail(labour) })], labour);
+  await returnToCreator(db, card.work_order, "ready_to_close", { userId: user.id, cardId: card.id }, now);
   await dropRouteWaiting(db, card.work_order, user.id, now);
+  await queueCardSheet(db, card.work_order);
+  return cardDTO(db, user.id, id);
+}
+
+/**
+ * Proof sent / Sample sent: the client answers whoever sent it, so the card stays with its person,
+ * waiting for the client. Sending another version keeps it waiting (one more History line).
+ */
+export async function sendToClient(env: Env, user: SessionUser, id: number, kind: ClientWait, version: unknown): Promise<CardDTO> {
+  const db = env.DB;
+  const card = await loadForAction(db, user, id);
+  await assertFresh(db, card, version);
+  if (card.stage || approvalKind(card.role_id) !== kind) throw new ServiceError(400, `This card can't send a ${kind}.`);
+  const blocker = approvalBlocker(card.role_id, JSON.parse(card.fields_json) as CardFields);
+  if (blocker) throw new ServiceError(409, blocker);
+  const now = new Date().toISOString();
+  await guardedUpdate(db, card, "waiting_client = ?, updated_at = ?", kind, now);
+  await eventStmt(db, card, card.work_order, kind === "proof" ? "proof_sent" : "sample_sent", user.id, now, { toClient: true }).run();
+  await queueCardSheet(db, card.work_order);
+  return cardDTO(db, user.id, id);
+}
+
+/** Approved: the client said yes; the card is back in its person's hands (a designer's proof is marked approved). */
+export async function approveClient(env: Env, user: SessionUser, id: number, version: unknown): Promise<CardDTO> {
+  const db = env.DB;
+  const card = await loadForAction(db, user, id);
+  await assertFresh(db, card, version);
+  if (!card.waiting_client) throw new ServiceError(409, "This card is not waiting for the client.");
+  const fields = JSON.parse(card.fields_json) as CardFields;
+  if (card.waiting_client === "proof") fields.proofApproved = true;
+  const now = new Date().toISOString();
+  await guardedUpdate(db, card, "waiting_client = NULL, fields_json = ?, updated_at = ?", JSON.stringify(fields), now);
+  await eventStmt(db, card, card.work_order, "approved", user.id, now).run();
   await queueCardSheet(db, card.work_order);
   return cardDTO(db, user.id, id);
 }
@@ -258,7 +289,7 @@ export async function sendBackCard(env: Env, user: SessionUser, id: number, toSt
     const cid = await insertCreatorCard(db, wo, await creatorOf(db, wo), "waiting", "ready_to_close", { userId: user.id, cardId: card.id }, now);
     target = (await db.prepare("SELECT * FROM cards WHERE id = ?").bind(cid).first<CardRow>())!;
   }
-  await guardedUpdate(db, card, "status = 'waiting', claimed_by = NULL, updated_at = ?", now);
+  await guardedUpdate(db, card, "status = 'waiting', claimed_by = NULL, waiting_client = NULL, updated_at = ?", now);
   const toUser = (JSON.parse(target.assignee_ids) as number[])[0] ?? card.from_user_id;
   await db.batch([
     db

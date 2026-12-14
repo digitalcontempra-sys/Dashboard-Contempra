@@ -49,3 +49,16 @@ export async function packedAt(db: D1Database, wo: string): Promise<PackedDTO[]>
   }
   return out.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : b.cardId - a.cardId));
 }
+
+/** The docket's file name: the newest designer card's File name, else the docket's SAVED AS. */
+export async function docketFileName(db: D1Database, wo: string, savedAs: string | undefined): Promise<string | null> {
+  const row = await db
+    .prepare(
+      `SELECT trim(json_extract(fields_json, '$.file')) AS file FROM cards
+       WHERE work_order = ? AND role_id = 'designer' AND trim(coalesce(json_extract(fields_json, '$.file'), '')) != ''
+       ORDER BY id DESC LIMIT 1`,
+    )
+    .bind(wo)
+    .first<{ file: string }>();
+  return row?.file ?? (savedAs?.trim() || null);
+}

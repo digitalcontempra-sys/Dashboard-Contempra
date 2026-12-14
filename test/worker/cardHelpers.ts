@@ -49,7 +49,15 @@ export type HandoffCard = {
   from_user_id: number | null;
   returned_reason: string | null;
   fields_json: string;
+  waiting_client: string | null;
 };
+
+/** Designer fields that let a designer card Continue or be Done. */
+export const DESIGN_READY = { designed: true, exported: true, file: "Logo.pdf" };
+
+/** Sets the fields of the docket's designer cards (straight in D1: no version bump). */
+export const setDesignFields = (wo: string, fields: Record<string, unknown>) =>
+  env.DB.prepare("UPDATE cards SET fields_json = ? WHERE work_order = ? AND role_id = 'designer'").bind(JSON.stringify(fields), wo).run();
 
 export const allCards = async (wo: string) =>
   (await env.DB.prepare("SELECT * FROM cards WHERE work_order = ? ORDER BY id").bind(wo).all<HandoffCard>()).results;

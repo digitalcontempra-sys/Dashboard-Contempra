@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { CardDTO, VirtualDocketDTO } from "../../src/shared/types";
 import {
   allCards as all,
+  DESIGN_READY,
+  setDesignFields,
   cardOf,
   cardsOf,
   docketForm,
@@ -48,6 +50,29 @@ describe("starting a docket", () => {
       .all<{ action: string; detail_json: string }>();
     expect(ev.results.map((e) => e.action)).toEqual(["activated", "activated"]);
     expect(JSON.parse(ev.results[0].detail_json)).toEqual({ assignees: [t.ids.ira], from: t.ids.mgr });
+  });
+
+  it("a designer card starts with SAVED AS as its File name; every card shows the newest file name", async () => {
+    const ira = await t.staffWith("ira", "designer");
+    const seb = await t.staffWith("seb", "printer_fb");
+    const res = await post("/api/virtual-dockets", t.manager, {
+      form: docketForm({ savedAs: " ACME-front.ai " }),
+      handoff: [
+        { userId: t.ids.ira, roleId: "designer", instruction: "Logo" },
+        { userId: t.ids.seb, instruction: "Print" },
+      ],
+    });
+    const wo = ((await res.json()) as VirtualDocketDTO).workOrder;
+    const designer = await cardOf(wo, t.ids.ira);
+    expect(JSON.parse(designer.fields_json)).toEqual({ file: "ACME-front.ai" });
+    expect((await myCards(seb))[0].header.fileName).toBe("ACME-front.ai");
+    await put(`/api/cards/${designer.id}/fields`, ira, { fields: { file: "ACME-front-v2.ai" }, version: designer.version });
+    expect((await myCards(seb))[0].header.fileName).toBe("ACME-front-v2.ai");
+    const read = (await (await api(`/api/virtual-dockets/${wo}`, { cookie: seb })).json()) as VirtualDocketDTO;
+    expect(read.fileName).toBe("ACME-front-v2.ai");
+    // No designer card and no SAVED AS: nothing to show.
+    const plain = await handDocket(t.manager, [{ userId: t.ids.seb, instruction: "Cut" }]);
+    expect((await myCards(seb)).find((c) => c.workOrder === plain.workOrder)!.header.fileName).toBeNull();
   });
 
   it("a person without an area gets a general card and sees it", async () => {
@@ -124,6 +149,7 @@ describe("card moves", () => {
     seb = await t.staffWith("seb", "printer_fb");
     pat = await t.staffWith("pat", "finishing");
     wo = (await handDocket(t.manager, [{ userId: t.ids.ira, roleId: "designer", instruction: "Logo" }])).workOrder;
+    await setDesignFields(wo, DESIGN_READY);
   });
 
   it("Continue hands the docket to one or more people with what to do", async () => {
@@ -161,31 +187,48 @@ describe("card moves", () => {
     expect(await actions(wo)).toEqual(["activated", "done", "activated"]);
   });
 
-  it("Proof sent waits for the client; Approved → Continue moves on", async () => {
-    await move(await cardOf(wo, t.ids.ira), "proof-sent", ira);
-    const creator = await cardOf(wo, t.ids.mgr, { creator: true });
-    expect(creator.stage).toBe("waiting_design");
-    expect((await move(creator, "continue", t.manager, { to: [{ userId: t.ids.seb, instruction: "Print" }] })).status).toBe(200);
-    expect((await cardOf(wo, t.ids.seb)).from_user_id).toBe(t.ids.mgr);
-    expect((await actions(wo)).slice(-3)).toEqual(["approved", "continued", "activated"]);
+  it("Proof sent keeps the card with the designer, waiting for the client; the creator gets nothing", async () => {
+    const mine = await cardOf(wo, t.ids.ira);
+    await setDesignFields(wo, {});
+    expect(await errorOf(await move(mine, "proof-sent", ira))).toBe('Mark "Designed" to send a proof');
+    await setDesignFields(wo, { designed: true, file: "Logo.pdf" });
+    expect((await move(mine, "proof-sent", ira)).status).toBe(200);
+    const after = await cardOf(wo, t.ids.ira);
+    expect([after.id, after.status, after.waiting_client]).toEqual([mine.id, "active", "proof"]);
+    expect((await all(wo)).some((c) => c.stage)).toBe(false);
+    expect(await actions(wo)).toEqual(["activated", "proof_sent"]);
+    // Another version of the proof: still waiting, one more History line.
+    expect((await move(after, "proof-sent", ira)).status).toBe(200);
+    expect((await cardOf(wo, t.ids.ira)).waiting_client).toBe("proof");
+    expect((await actions(wo)).filter((a) => a === "proof_sent")).toHaveLength(2);
   });
 
-  it("only some areas send proofs or samples, and the creator's card cannot be Done", async () => {
+  it("while waiting for the client, Continue and Done are blocked until Approved", async () => {
+    await move(await cardOf(wo, t.ids.ira), "proof-sent", ira);
+    let c = await cardOf(wo, t.ids.ira);
+    expect(await errorOf(await move(c, "done", ira))).toBe("Waiting for the client. Press Approved first.");
+    expect((await move(c, "approved", ira)).status).toBe(200);
+    c = await cardOf(wo, t.ids.ira);
+    expect(c.waiting_client).toBeNull();
+    expect(JSON.parse(c.fields_json).proofApproved).toBe(true);
+    expect((await actions(wo)).at(-1)).toBe("approved");
+    expect(await errorOf(await move(c, "approved", ira))).toBe("This card is not waiting for the client.");
+  });
+
+  it("Sample sent keeps the card with the printer; Send back clears the wait", async () => {
     const s = await giveTo(await cardOf(wo, t.ids.ira), ira, t.ids.seb);
     expect(await errorOf(await move(s, "proof-sent", seb))).toBe("This card can't send a proof.");
     expect((await move(s, "sample-sent", seb)).status).toBe(200);
-    const creator = await cardOf(wo, t.ids.mgr, { creator: true });
-    expect(creator.stage).toBe("waiting_sample");
-    expect(await errorOf(await move(creator, "done", t.manager))).toBe("Use Close docket or Continue.");
+    const waiting = await cardOf(wo, t.ids.seb);
+    expect([waiting.status, waiting.waiting_client]).toEqual(["active", "sample"]);
+    expect((await all(wo)).some((c) => c.stage)).toBe(false);
+    expect((await move(waiting, "send-back", seb, { reason: "Wrong color" })).status).toBe(200);
+    expect((await all(wo)).find((c) => c.id === s.id)!.waiting_client).toBeNull();
   });
 
-  it("the creator sends a proof back; the designer's card reopens with the reason", async () => {
-    const designer = await cardOf(wo, t.ids.ira);
-    await move(designer, "proof-sent", ira);
-    expect((await move(await cardOf(wo, t.ids.mgr, { creator: true }), "send-back", t.manager, { reason: "Logo bigger" })).status).toBe(200);
-    const again = await cardOf(wo, t.ids.ira);
-    expect([again.id, again.returned_reason]).toEqual([designer.id, "Logo bigger"]);
-    expect((await all(wo)).find((c) => c.stage)!.status).toBe("waiting");
+  it("the creator's card cannot be Done", async () => {
+    await move(await cardOf(wo, t.ids.ira), "done", ira);
+    expect(await errorOf(await move(await cardOf(wo, t.ids.mgr, { creator: true }), "done", t.manager))).toBe("Use Close docket or Continue.");
   });
 
   it("a card sent back is parked and comes back with its fields when handed over again", async () => {
@@ -228,7 +271,9 @@ describe("card moves", () => {
   });
 
   it("Close is only for a docket that is Ready to close", async () => {
-    await move(await cardOf(wo, t.ids.ira), "proof-sent", ira);
+    // An old docket still waiting for approval on the creator's card.
+    await move(await cardOf(wo, t.ids.ira), "done", ira);
+    await env.DB.prepare("UPDATE cards SET stage = 'waiting_design' WHERE work_order = ? AND stage IS NOT NULL").bind(wo).run();
     const res = await move(await cardOf(wo, t.ids.mgr, { creator: true }), "close", t.manager);
     expect(await errorOf(res)).toBe("This docket is not ready to close.");
   });
@@ -272,6 +317,7 @@ describe("card moves", () => {
   it("an old route card continues with the new buttons; its waiting cards are dropped", async () => {
     const res = await post("/api/virtual-dockets", t.manager, { form: docketForm(), jobs: route("designer", "finishing") });
     const old = ((await res.json()) as VirtualDocketDTO).workOrder;
+    await setDesignFields(old, DESIGN_READY);
     const [first] = await all(old);
     expect((await move(first, "continue", ira, { to: [{ userId: t.ids.seb, instruction: "Print" }] })).status).toBe(200);
     expect((await all(old)).map((c) => [c.role_id, c.status])).toEqual([

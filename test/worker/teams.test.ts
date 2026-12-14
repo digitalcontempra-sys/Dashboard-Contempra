@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { CardDTO, TeamDTO } from "../../src/shared/types";
 import { flushCardSheet, STAGE_HEADERS, TRACKING_TAB } from "../../src/worker/cards/sheetSync";
-import { allCards, cardOf, errorOf, handDocket, move, post, put, setupCards, teardownCards } from "./cardHelpers";
+import { allCards, cardOf, DESIGN_READY, errorOf, handDocket, move, post, put, setDesignFields, setupCards, teardownCards } from "./cardHelpers";
 import { api } from "./helpers";
 
 let s: Awaited<ReturnType<typeof setupCards>>;
@@ -92,6 +92,7 @@ describe("sending a docket to a team", () => {
   it("can be sent to a team on Continue, and comes back to the same parked card", async () => {
     const ira = await s.staffWith("ira", "designer");
     const d = await handDocket(s.manager, [{ userId: s.ids.ira, instruction: "Logo" }]);
+    await setDesignFields(d.workOrder, DESIGN_READY);
     const design = await cardOf(d.workOrder, s.ids.ira);
     expect((await move(design, "continue", ira, { to: toTeam("Install") })).status).toBe(200);
     const inst = await cardOf(d.workOrder, s.ids.dennis);
@@ -130,6 +131,7 @@ describe("Sub Contract", () => {
     await env.DB.prepare("INSERT INTO user_roles (user_id, role_id) VALUES (?, 'subcontract')").bind(boss).run();
     const ira = await s.staffWith("ira", "designer");
     const d = await handDocket(s.manager, [{ userId: s.ids.ira, instruction: "Logo" }]);
+    await setDesignFields(d.workOrder, DESIGN_READY);
     const c = await cardOf(d.workOrder, s.ids.ira);
     const res = await move(c, "continue", ira, { to: [{ userId: boss, roleId: "subcontract", instruction: "Letters" }] });
     expect(res.status).toBe(403);
@@ -143,6 +145,7 @@ describe("review fixes", () => {
     await env.DB.prepare("INSERT INTO user_roles (user_id, role_id) VALUES (?, 'subcontract')").bind(s.ids.mgr).run();
     const ira = await s.staffWith("ira", "designer");
     const d = await handDocket(s.manager, [{ userId: s.ids.ira, instruction: "Logo" }]);
+    await setDesignFields(d.workOrder, DESIGN_READY);
     const c = await cardOf(d.workOrder, s.ids.ira);
     expect((await move(c, "continue", ira, { to: [{ userId: s.ids.mgr, instruction: "Check" }] })).status).toBe(200);
     expect((await cardOf(d.workOrder, s.ids.mgr)).role_id).toBe("general");
@@ -151,6 +154,7 @@ describe("review fixes", () => {
   it("the card history names the team it was continued to", async () => {
     const ira = await s.staffWith("ira", "designer");
     const d = await handDocket(s.manager, [{ userId: s.ids.ira, instruction: "Logo" }]);
+    await setDesignFields(d.workOrder, DESIGN_READY);
     await move(await cardOf(d.workOrder, s.ids.ira), "continue", ira, { to: toTeam("Install") });
     const res = await api(`/api/virtual-dockets/${d.workOrder}/history`, { cookie: s.manager });
     const text = JSON.stringify(await res.json());

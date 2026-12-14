@@ -20,6 +20,22 @@ export function approvalKind(roleId: string): "proof" | "sample" | null {
   return SAMPLE_ROLES.has(roleId) ? "sample" : null;
 }
 
+/** Which approval a card is waiting for from the client (Proof sent / Sample sent keep the card). */
+export type ClientWait = "proof" | "sample";
+
+export const CLIENT_STATUS: Record<ClientWait, string> = {
+  proof: "Waiting for design approval",
+  sample: "Waiting for sample approval",
+};
+
+/** What a card needs before its proof goes to the client (a sample needs nothing). */
+export function approvalBlocker(roleId: string, f: Record<string, unknown>): string | null {
+  if (approvalKind(roleId) !== "proof") return null;
+  if (f.designed !== true) return 'Mark "Designed" to send a proof';
+  if (typeof f.file !== "string" || f.file.trim() === "") return 'Fill in "File name" to send a proof';
+  return null;
+}
+
 /** Area only admins and managers can send work to. */
 export const SUBCONTRACT_ROLE = "subcontract";
 

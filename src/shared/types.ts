@@ -17,6 +17,8 @@ export type VirtualDocketDTO = {
   sheet: { notes: string | null };
   /** Where Finishing / Packaging left the job (newest first): for whoever picks it up. Never prices. */
   packed: PackedDTO[];
+  /** The file printers and cutters look for: the newest designer card's File name, else SAVED AS. */
+  fileName?: string | null;
   /** Labour rows the server filled lately (newest last): the editor merges them into an older draft. */
   labourFills?: import("./labour").LabourFill[];
 };
@@ -191,6 +193,8 @@ export type CardDTO = {
   withdrawn?: boolean;
   /** Which approval this card can ask for (Proof sent / Sample sent). */
   approval: "proof" | "sample" | null;
+  /** Proof sent / Sample sent: the card stays with its person until the client answers (Approved). */
+  waitingClient: import("./handoff").ClientWait | null;
   header: {
     customer: string | null;
     accountManager: string | null;
@@ -200,6 +204,8 @@ export type CardDTO = {
     dueIso: string | null;
     dueRaw: string | null;
     proofRequired: boolean;
+    /** The file printers and cutters look for: the designer's File name, else the docket's SAVED AS. */
+    fileName: string | null;
   };
 };
 
@@ -225,7 +231,7 @@ export type NowWithCardDTO = {
   roleId: string;
   /** Whoever pressed I'm on it, else the team, else the people (same as sheet K). */
   holder: string;
-  state: "In progress" | "Starting" | "Returned";
+  state: "In progress" | "Starting" | "Returned" | "Waiting for client";
   teamId: number | null;
   assigneeIds: number[];
 };

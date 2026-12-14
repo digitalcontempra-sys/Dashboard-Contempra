@@ -1,5 +1,5 @@
 import { areaCellText, fieldsSummary, ROLE_ORDER, stageText, type CardFields } from "../../shared/cards";
-import { STAGE_STATUS, type CardStage } from "../../shared/handoff";
+import { CLIENT_STATUS, STAGE_STATUS, type CardStage, type ClientWait } from "../../shared/handoff";
 import type { SessionUser } from "../../shared/types";
 import { ServiceError } from "../dockets/errors";
 import { withLock } from "../dockets/lock";
@@ -125,13 +125,15 @@ type SheetCard = {
   stage: CardStage | null;
   /** Taken back by a manager (the card is done). */
   withdrawn_at?: string | null;
+  /** Proof / sample sent: waiting for the client. */
+  waiting_client?: ClientWait | null;
 };
 
 async function sheetCards(db: D1Database, wo: string): Promise<SheetCard[]> {
   const { results } = await db
     .prepare(
       `SELECT c.id, c.job_name, c.job_sort, c.step, c.role_id, r.label AS role_label, c.status, c.assignee_ids, c.fields_json,
-         c.returned_reason, c.done_at, c.updated_at, c.stage, c.withdrawn_at, uc.full_name AS claimed_name, ud.full_name AS done_name,
+         c.returned_reason, c.done_at, c.updated_at, c.stage, c.withdrawn_at, c.waiting_client, uc.full_name AS claimed_name, ud.full_name AS done_name,
          tm.name AS team_name,
          (SELECT u.full_name FROM card_events e JOIN users u ON u.id = e.user_id WHERE e.card_id = c.id ORDER BY e.id DESC LIMIT 1) AS last_actor
        FROM cards c JOIN roles r ON r.id = c.role_id
@@ -174,6 +176,7 @@ function holderText(c: SheetCard, names: Map<number, string>): string {
 /** STATUS of an active card. The creator's card says why the docket came back, unless it was returned to them. */
 function holderStatus(c: SheetCard): string {
   if (c.stage && !c.returned_reason) return STAGE_STATUS[c.stage];
+  if (c.waiting_client) return CLIENT_STATUS[c.waiting_client];
   return c.claimed_name ? "In progress" : c.returned_reason ? "Returned" : "Starting";
 }
 
@@ -241,6 +244,8 @@ type Detail = {
   from?: number;
   returned?: boolean;
   toCreator?: boolean;
+  /** Proof / sample sent to the client: the card stayed with its person. */
+  toClient?: boolean;
   to?: string | { userId: number; instruction: string; team?: { name: string } }[];
   /** A team received the card (one line with its name, not each member). */
   team?: string;
@@ -289,9 +294,9 @@ export function trackingText(events: TrackingEvent[], names: Map<number, string>
         case "done":
           return line(`done, ${back(d)}`);
         case "proof_sent":
-          return line(`proof sent, ${back(d)}`);
+          return line(d.toClient ? "proof sent to client" : `proof sent, ${back(d)}`);
         case "sample_sent":
-          return line(`sample sent, ${back(d)}`);
+          return line(d.toClient ? "sample sent to client" : `sample sent, ${back(d)}`);
         case "approved":
           return line("approved");
         case "closed":
@@ -381,7 +386,7 @@ export function stageRowCells(
 
 function productionRow(wo: string, c: SheetCard, names: Map<number, string>): unknown[] {
   const status =
-    c.withdrawn_at ? "Taken back" : c.status === "done" ? "Done" : c.status === "waiting" ? "Waiting" : c.returned_reason ? "Returned" : c.stage ? STAGE_STATUS[c.stage] : "Active";
+    c.withdrawn_at ? "Taken back" : c.status === "done" ? "Done" : c.status === "waiting" ? "Waiting" : c.returned_reason ? "Returned" : c.stage ? STAGE_STATUS[c.stage] : c.waiting_client ? CLIENT_STATUS[c.waiting_client] : "Active";
   return [
     wo,
     c.job_name,

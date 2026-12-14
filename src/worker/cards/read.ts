@@ -172,9 +172,9 @@ function describe(action: string, roleId: string, d: Record<string, unknown>, na
     case "done":
       return `Done, back to ${name(d.back)}`;
     case "proof_sent":
-      return "Proof sent";
+      return d.toClient ? "Proof sent to client" : "Proof sent";
     case "sample_sent":
-      return "Sample sent";
+      return d.toClient ? "Sample sent to client" : "Sample sent";
     case "approved":
       return "Approved";
     case "closed":

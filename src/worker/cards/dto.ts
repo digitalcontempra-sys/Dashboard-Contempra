@@ -35,10 +35,20 @@ export async function toCardDTOs(db: D1Database, userId: number, rows: CardRow[]
   const { results: siblings } = await db
     .prepare(
       // Covered by idx_cards_wo_job (migration 0017); sorted here, not in a temp b-tree D1 would count.
-      `SELECT c.work_order, c.job_sort, c.step, c.role_id FROM json_each(?1) j CROSS JOIN cards c ON c.work_order = j.value`,
+      // Only designer cards read their row, for the File name every card shows (deferred seek).
+      `SELECT c.work_order, c.job_sort, c.step, c.role_id, c.id,
+         CASE WHEN c.role_id = 'designer' THEN json_extract(c.fields_json, '$.file') END AS file
+       FROM json_each(?1) j CROSS JOIN cards c ON c.work_order = j.value`,
     )
     .bind(list(wos))
-    .all<{ work_order: string; job_sort: number; step: number; role_id: string }>();
+    .all<{ work_order: string; job_sort: number; step: number; role_id: string; id: number; file: unknown }>();
+  // The file name every card shows: the newest designer card's, else the docket's SAVED AS.
+  const fileOf = new Map<string, { id: number; file: string }>();
+  for (const f of siblings) {
+    const name = typeof f.file === "string" ? f.file.trim() : "";
+    const had = fileOf.get(f.work_order);
+    if (name && (!had || f.id > had.id)) fileOf.set(f.work_order, { id: f.id, file: name });
+  }
   const jobs = new Map<string, typeof siblings>();
   for (const sib of [...siblings].sort((a, b) => a.step - b.step)) {
     const key = `${sib.work_order}|${sib.job_sort}`;
@@ -74,7 +84,7 @@ export async function toCardDTOs(db: D1Database, userId: number, rows: CardRow[]
     const h = headers.find((x) => x.work_order === r.work_order);
     const job = jobs.get(`${r.work_order}|${r.job_sort}`) ?? [];
     const assignees = JSON.parse(r.assignee_ids) as number[];
-    const form = h?.form_json ? (JSON.parse(h.form_json) as { proofRequired?: boolean }) : {};
+    const form = h?.form_json ? (JSON.parse(h.form_json) as { proofRequired?: boolean; savedAs?: string }) : {};
     const seenAt = seen.get(r.id);
     return {
       id: r.id,
@@ -101,6 +111,7 @@ export async function toCardDTOs(db: D1Database, userId: number, rows: CardRow[]
       stage: r.stage,
       withdrawn: Boolean(r.withdrawn_at),
       approval: r.stage ? null : approvalKind(r.role_id),
+      waitingClient: r.waiting_client ?? null,
       header: {
         customer: h?.customer ?? null,
         accountManager: h?.account_manager ?? null,
@@ -110,6 +121,7 @@ export async function toCardDTOs(db: D1Database, userId: number, rows: CardRow[]
         dueIso: h?.due_iso ?? null,
         dueRaw: h?.due_raw ?? null,
         proofRequired: form.proofRequired === true,
+        fileName: fileOf.get(r.work_order)?.file ?? (form.savedAs?.trim() || null),
       },
     };
   });

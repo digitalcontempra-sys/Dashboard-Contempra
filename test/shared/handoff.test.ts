@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AREA_LABEL, ROLE_LABEL } from "../../src/shared/cards";
-import { approvalKind, canWorkIn, GENERAL_ROLE, parseTargets, reassignChoices, STAGE_STATUS } from "../../src/shared/handoff";
+import { approvalBlocker, approvalKind, canWorkIn, GENERAL_ROLE, parseTargets, reassignChoices, STAGE_STATUS, CLIENT_STATUS } from "../../src/shared/handoff";
 
 const people = [
   { id: 1, name: "Ira Doe", roles: ["designer", "printer_roll"] },
@@ -14,6 +14,21 @@ describe("approvalKind", () => {
     for (const r of ["printer_roll", "printer_fb", "laminate_roll", "liquid_lam"]) expect(approvalKind(r)).toBe("sample");
     expect(approvalKind("finishing")).toBeNull();
     expect(approvalKind(GENERAL_ROLE)).toBeNull();
+  });
+});
+
+describe("approvalBlocker", () => {
+  it("a proof needs Designed and the file name; a sample needs nothing", () => {
+    expect(approvalBlocker("designer", {})).toBe('Mark "Designed" to send a proof');
+    expect(approvalBlocker("designer", { designed: true, file: "" })).toBe('Fill in "File name" to send a proof');
+    expect(approvalBlocker("designer", { designed: true, file: "A.pdf" })).toBeNull();
+    expect(approvalBlocker("printer_roll", {})).toBeNull();
+  });
+});
+
+describe("CLIENT_STATUS", () => {
+  it("names the wait for the client as the sheet shows it", () => {
+    expect(CLIENT_STATUS).toEqual({ proof: "Waiting for design approval", sample: "Waiting for sample approval" });
   });
 });
 

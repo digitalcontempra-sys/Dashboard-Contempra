@@ -56,7 +56,7 @@ describe("labour autofill on a production move", () => {
     expect((await labour(wo))[0].name).toBe("ira");
   });
 
-  it("Continue, Proof sent and Sample sent (with the machine) each fill a row", async () => {
+  it("Proof sent and Sample sent fill nothing (the card stays); Continue fills a row (with the machine)", async () => {
     const ira = await t.staffWith("ira", "designer");
     const seb = await t.staffWith("seb", "printer_roll");
     const kim = await t.staffWith("kim");
@@ -65,10 +65,17 @@ describe("labour autofill on a production move", () => {
       { userId: t.ids.seb, instruction: "Print" },
       { userId: t.ids.kim, instruction: "Call" },
     ]);
-    expect((await move(await cardOf(d.workOrder, t.ids.ira), "proof-sent", ira)).status).toBe(200);
+    const i = await cardOf(d.workOrder, t.ids.ira);
+    await setFields(i.id, { designed: true, exported: true, file: "Logo.pdf" });
+    expect((await move(await card(i.id), "proof-sent", ira)).status).toBe(200);
     const s = await cardOf(d.workOrder, t.ids.seb);
-    await setFields(s.id, { machine: "Mimaki 1" });
+    await setFields(s.id, { machine: "Mimaki 1", printed: true, file: "ok" });
     expect((await move(await card(s.id), "sample-sent", seb)).status).toBe(200);
+    expect(names(await labour(d.workOrder)).filter(Boolean)).toEqual([]);
+    expect((await move(await card(i.id), "approved", ira)).status).toBe(200);
+    expect((await move(await card(i.id), "continue", ira, { to: [{ userId: t.ids.kim, instruction: "Check" }] })).status).toBe(200);
+    expect((await move(await card(s.id), "approved", seb)).status).toBe(200);
+    expect((await move(await card(s.id), "done", seb)).status).toBe(200);
     expect((await move(await cardOf(d.workOrder, t.ids.kim), "continue", kim, { to: [{ userId: t.ids.ira, instruction: "Final" }] })).status).toBe(200);
     const rows = await labour(d.workOrder);
     expect(rows.slice(0, 3).map((r) => [r.name, r.work])).toEqual([
@@ -97,7 +104,7 @@ describe("labour autofill on a production move", () => {
     expect((await move(creator, "continue", t.manager, { to: [{ userId: t.ids.ira, roleId: "designer", instruction: "Again" }] })).status).toBe(200);
     expect((await labour(wo)).every((r) => !r.name && !r.work && !r.date)).toBe(true);
     // Ira finishes (1 row), then the creator closes (no row).
-    await setFields((await cardOf(wo, t.ids.ira)).id, { proofApproved: true, file: "ok" });
+    await setFields((await cardOf(wo, t.ids.ira)).id, { designed: true, exported: true, proofApproved: true, file: "Logo.pdf" });
     expect((await move(await card((await cardOf(wo, t.ids.ira)).id), "done", ira)).status).toBe(200);
     expect((await move(await cardOf(wo, t.ids.mgr, { creator: true }), "close", t.manager)).status).toBe(200);
     expect(names(await labour(wo)).filter(Boolean)).toEqual(["ira"]);
@@ -152,7 +159,10 @@ describe("labour autofill on a production move", () => {
     const ira = await t.staffWith("ira", "designer");
     await t.staffWith("seb");
     const d = await handDocket(t.manager, [{ userId: t.ids.ira, roleId: "designer", instruction: "Proof" }]);
-    await move(await cardOf(d.workOrder, t.ids.ira), "proof-sent", ira);
+    // A docket from before proofs stayed with the designer: the creator's card waits for approval.
+    await setFields((await cardOf(d.workOrder, t.ids.ira)).id, { designed: true, exported: true, file: "Logo.pdf" });
+    await move(await cardOf(d.workOrder, t.ids.ira), "done", ira);
+    await env.DB.prepare("UPDATE cards SET stage = 'waiting_design' WHERE work_order = ? AND stage IS NOT NULL").bind(d.workOrder).run();
     const creator = await cardOf(d.workOrder, t.ids.mgr, { creator: true });
     expect(creator.stage).toBe("waiting_design");
     expect((await move(creator, "continue", t.manager, { to: [{ userId: t.ids.seb, instruction: "Print" }] })).status).toBe(200);

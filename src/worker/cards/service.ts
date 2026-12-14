@@ -1,6 +1,6 @@
 import { AREA_LABEL, normalizeJob, type CardStatus } from "../../shared/cards";
 import type { ProductionJob } from "../../shared/docketForm";
-import type { CardStage } from "../../shared/handoff";
+import type { CardStage, ClientWait } from "../../shared/handoff";
 import { queueCardSheet } from "./sheetSync";
 
 export type CardRow = {
@@ -31,6 +31,8 @@ export type CardRow = {
   /** Taken back by a manager (the card is done). */
   withdrawn_at?: string | null;
   withdrawn_by?: number | null;
+  /** Proof sent / Sample sent: the card stays with its person, waiting for the client. */
+  waiting_client?: ClientWait | null;
 };
 
 export async function loadCards(db: D1Database, wo: string): Promise<CardRow[]> {
