@@ -288,6 +288,13 @@ describe("scheduled tasks: the cron makes the cards", () => {
     expect((await cardsOf(s.id)).map((c) => c.to_user)).toEqual([ids.erin]);
   });
 
+  it("a deactivated creator's schedules stop making cards", async () => {
+    const s = await create({ toUserIds: [ids.erin], startsOn: "2026-12-01" });
+    await env.DB.prepare("UPDATE users SET active = 0 WHERE id = ?").bind(ids.ana).run();
+    expect(await gen(MON_0705)).toBe(0);
+    expect(await cardsOf(s.id)).toEqual([]);
+  });
+
   it("an edit keeps today handled only when today's cards exist", async () => {
     const s = await create({ startsOn: "2026-12-01" });
     const today = businessClock(new Date()).date;
