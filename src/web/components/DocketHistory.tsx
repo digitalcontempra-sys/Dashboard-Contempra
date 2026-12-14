@@ -50,7 +50,9 @@ const STEP_STATUS = (c: CardDTO) =>
         ? "Returned"
         : c.stage
           ? STAGE_STATUS[c.stage]
-          : "Active";
+          : c.waitingClient
+            ? "Waiting for client"
+            : "Active";
 
 /** Managers: every card of the docket with its state. Admins can reopen a finished one. */
 export function DocketProduction({ workOrder }: { workOrder: string }) {

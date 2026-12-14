@@ -124,7 +124,7 @@ export function CardView({ card: initial, onClose }: { card: CardDTO; onClose: (
       version.current = dto.version;
       setCard(dto);
       // A card that stays open shows what the server set (Approved marks Proof approved).
-      if (!close) setFields(dto.fields);
+      if (!close) setFields({ ...dto.fields, ...(pending.current ?? {}) });
       refresh();
       if (close) onClose();
     } catch (e) {

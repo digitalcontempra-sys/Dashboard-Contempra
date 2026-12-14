@@ -226,6 +226,13 @@ describe("card moves", () => {
     expect((await all(wo)).find((c) => c.id === s.id)!.waiting_client).toBeNull();
   });
 
+  it("an old route card cannot wait for the client (it has no one to come back to)", async () => {
+    const res = await post("/api/virtual-dockets", t.manager, { form: docketForm(), jobs: route("designer", "finishing") });
+    const old = ((await res.json()) as VirtualDocketDTO).workOrder;
+    await setDesignFields(old, DESIGN_READY);
+    expect(await errorOf(await move((await all(old))[0], "proof-sent", ira))).toBe("This card can't send a proof.");
+  });
+
   it("the creator's card cannot be Done", async () => {
     await move(await cardOf(wo, t.ids.ira), "done", ira);
     expect(await errorOf(await move(await cardOf(wo, t.ids.mgr, { creator: true }), "done", t.manager))).toBe("Use Close docket or Continue.");

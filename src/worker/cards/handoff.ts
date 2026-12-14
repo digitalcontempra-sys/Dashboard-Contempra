@@ -244,7 +244,8 @@ export async function sendToClient(env: Env, user: SessionUser, id: number, kind
   const db = env.DB;
   const card = await loadForAction(db, user, id);
   await assertFresh(db, card, version);
-  if (card.stage || approvalKind(card.role_id) !== kind) throw new ServiceError(400, `This card can't send a ${kind}.`);
+  // Old route cards (handoff = 0) move by step; only hand-off cards wait for the client.
+  if (!card.handoff || card.stage || approvalKind(card.role_id) !== kind) throw new ServiceError(400, `This card can't send a ${kind}.`);
   const blocker = approvalBlocker(card.role_id, JSON.parse(card.fields_json) as CardFields);
   if (blocker) throw new ServiceError(409, blocker);
   const now = new Date().toISOString();

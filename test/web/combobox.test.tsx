@@ -36,6 +36,14 @@ describe("Combobox", () => {
     expect(screen.queryByRole("listbox")).toBeNull();
   });
 
+  it("Tab away closes the list", async () => {
+    render(<Harness />);
+    await userEvent.type(screen.getByRole("combobox"), "c");
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
+    await userEvent.tab();
+    expect(screen.queryByRole("listbox")).toBeNull();
+  });
+
   it("keyboard: arrows move, Enter picks, Escape closes; a value not in the list is kept", async () => {
     render(<Harness />);
     const box = screen.getByRole("combobox");

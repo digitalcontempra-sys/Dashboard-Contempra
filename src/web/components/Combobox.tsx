@@ -72,7 +72,7 @@ export function Combobox({ id, value, onChange, options, placeholder, disabled }
         id={id}
         role="combobox"
         aria-expanded={expanded}
-        aria-controls={listId}
+        aria-controls={expanded ? listId : undefined}
         aria-autocomplete="list"
         aria-activedescendant={expanded && active >= 0 ? `${listId}-${active}` : undefined}
         autoComplete="off"
@@ -85,6 +85,10 @@ export function Combobox({ id, value, onChange, options, placeholder, disabled }
           show(e.target.value);
         }}
         onKeyDown={onKeyDown}
+        // Tab or a tap elsewhere closes the list (the arrow and the options keep focus inside).
+        onBlur={(e) => {
+          if (!wrap.current?.contains(e.relatedTarget as Node | null)) setOpen(false);
+        }}
       />
       <button
         type="button"
