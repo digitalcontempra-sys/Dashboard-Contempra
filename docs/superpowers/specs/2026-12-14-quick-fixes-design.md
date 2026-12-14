@@ -15,7 +15,9 @@ En el piso de producción:
 ## 1. Designer: casillas Designed y Exported
 
 - Dos casillas nuevas en la card de Designer: `Designed` y `Exported`, antes de `Sent proof`.
-- Son solo constancia: **no** bloquean Continue ni Done (decisión mía; el dueño las describió como "ya lo diseñé / ya lo exporté").
+- Son **obligatorias** (★): son lo principal del trabajo del diseñador.
+  - Continue y Done piden las dos: `Mark "Designed" to continue`, `Mark "Exported" to continue`.
+  - Proof sent pide solo `Designed` (la prueba sale antes de exportar el archivo final; decisión mía).
 - Van al sheet como el resto de campos (texto de la celda Design, columna Q–AD lógica), sin cambio de layout.
 
 ## 2. Print Roll: material `Regular Mesh`
@@ -27,7 +29,7 @@ En el piso de producción:
 Hoy los campos `catalog` (Machine, Material) son un `<input list>` con `<datalist>` nativo: la lista solo aparece al hacer clic o escribir dentro, y en iPhone se ve distinto.
 
 Nuevo componente combobox (propio, sin librerías):
-- Input de texto con un **botón de flecha ▾ a la derecha** que abre / cierra la lista.
+- Input de texto con un **botón de flecha a la derecha, siempre visible** (círculo con chevron, como la imagen de referencia del dueño: ⌄ cerrado, ⌃ abierto), que abre / cierra la lista. Área de toque mínima 44 px.
 - Al escribir, la lista se filtra (coincidencia en cualquier parte del nombre, sin distinguir mayúsculas); favoritos primero, luego A–Z.
 - Se puede escribir un valor que no está en la lista (como hoy).
 - Teclado: ↓/↑ mueven, Enter elige, Escape cierra. Clic fuera cierra. Accesible (`role="combobox"`, `aria-expanded`, `listbox` / `option`).
@@ -45,6 +47,23 @@ Nuevo componente combobox (propio, sin librerías):
 - El valor de la card no se copia de vuelta al `SAVED AS` del docket (decisión mía: evita choques de versión con la edición del docket). El PDF sigue mostrando el `SAVED AS`.
 - Staff lo ven (no es un precio).
 
+## 5. Proof sent: la card se queda con el diseñador
+
+Hoy `Proof sent` deja la card del diseñador en `waiting` y reactiva la card del creador con `Waiting for design approval`.
+Pero el cliente responde al diseñador, no al creador. Nuevo flujo:
+
+- `Proof sent` **no** toca la card del creador. La card del diseñador sigue siendo suya, marcada **en espera del cliente** (`stage = waiting_client`).
+  - En My Cards y en el Board se ve con la etiqueta `Waiting for client` y no titila como nueva.
+  - Columna K = el diseñador; STATUS = `Waiting for design approval`.
+  - Docket Tracking: `proof sent to client` (las líneas viejas `proof sent, back to …` no cambian).
+- En espera, la card ofrece:
+  - `Approved`: quita la espera y marca `Proof approved`; el diseñador sigue con Continue / Done como siempre.
+  - `Proof sent` de nuevo (otra versión de la prueba): queda en espera, línea nueva en History.
+  - Puede seguir editando campos.
+- El blocker de `Proof approved` (cuando la docket lo pide) sigue igual.
+- Los dockets que hoy ya tienen la card del creador en `Waiting for design approval` siguen con el flujo viejo hasta cerrarse (no se migran).
+- `Sample sent` (Printer Roll, Printer FB, Laminate Roll, Liquid Lam): **pendiente de confirmar con el dueño** si cambia igual o sigue volviendo al creador.
+
 ## Fuera de alcance
 
 - Las entregas B–E.
@@ -52,7 +71,8 @@ Nuevo componente combobox (propio, sin librerías):
 
 ## Pruebas (TDD)
 
-- `test/shared`: campos Designer nuevos, blocker de `File name`, texto de celda Design con Designed/Exported.
+- `test/worker`: Proof sent deja la card del diseñador en espera, no reactiva la del creador; `Approved` quita la espera; K/STATUS/Tracking.
+- `test/shared`: campos Designer nuevos (obligatorios), blocker de `File name`, texto de celda Design con Designed/Exported.
 - `test/worker`: card DTO trae el nombre de archivo del docket (card de Designer → SAVED AS → nada); Proof sent bloqueado sin nombre.
 - `test/web`: combobox (abrir con la flecha, filtrar al escribir, Enter, Escape, valor libre); cabecera `File:` en las cards; prellenado desde SAVED AS.
 - Revisión en vista previa local a 375 px.
