@@ -62,7 +62,8 @@ describe("labels and clock", () => {
   it("names the repeat", () => {
     expect(repeatLabel("weekday", "2026-12-14")).toBe("Every weekday");
     expect(repeatLabel("weekly", "2026-12-14")).toBe("Every Monday");
-    expect(repeatLabel("weekly", "2026-12-12")).toBe("Every Saturday");
+    // A Saturday start gives Monday cards: the label says so.
+    expect(repeatLabel("weekly", "2026-12-12")).toBe("Every Monday");
     expect(repeatLabel("monthly", "2026-01-31")).toBe("Monthly on the 31st");
     expect(repeatLabel("monthly", "2026-01-02")).toBe("Monthly on the 2nd");
     expect(repeatLabel("monthly", "2026-01-13")).toBe("Monthly on the 13th");

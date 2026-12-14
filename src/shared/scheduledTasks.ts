@@ -65,7 +65,8 @@ const ordinal = (n: number) => {
 /** "Every weekday", "Every Monday", "Monthly on the 15th". */
 export function repeatLabel(repeat: Repeat, startsOn: string): string {
   if (repeat === "weekday") return "Every weekday";
-  if (repeat === "weekly") return `Every ${WEEKDAYS[dow(startsOn)]}`;
+  // A weekend start day gives Monday cards.
+  if (repeat === "weekly") return `Every ${WEEKDAYS[dow(shift(startsOn))]}`;
   return `Monthly on the ${ordinal(Number(startsOn.slice(8, 10)))}`;
 }
 
