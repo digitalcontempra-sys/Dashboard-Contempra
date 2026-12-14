@@ -52,7 +52,7 @@ function toDto(r: Row, viewer: { id: number; accessLevel: string }, today: strin
   };
 }
 
-const isIsoDate = (s: unknown): s is string =>
+export const isIsoDate = (s: unknown): s is string =>
   typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().startsWith(s);
 
 export const taskCardRoutes = new Hono<AppEnv>();

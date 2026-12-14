@@ -257,6 +257,34 @@ export type TaskCardDTO = {
 /** One page of finished Task Cards I sent or received, newest first. */
 export type TaskHistoryPage = { items: TaskCardDTO[]; hasMore: boolean };
 
+/** A Task Card that repeats by itself (My Cards → Scheduled). */
+export type ScheduledTaskDTO = {
+  id: number;
+  note: string;
+  repeat: import("./scheduledTasks").Repeat;
+  /** "Every weekday", "Every Monday", "Monthly on the 15th". */
+  label: string;
+  startsOn: string;
+  endsOn: string | null;
+  /** HH:MM, Winnipeg. */
+  time: string;
+  to: { id: number; name: string }[];
+  createdBy: { id: number; name: string };
+  paused: boolean;
+  /** Next day a card appears, or null (paused or ended). */
+  next: string | null;
+};
+/** One generated card of a schedule. */
+export type ScheduleHistoryItem = {
+  id: number;
+  date: string;
+  to: { id: number; name: string };
+  status: "open" | "done";
+  doneAt: string | null;
+  overdue: boolean;
+};
+export type ScheduleHistoryPage = { items: ScheduleHistoryItem[]; hasMore: boolean };
+
 export type BoardCard = CardDTO & { noMembers: boolean };
 
 export type BoardDTO = {
