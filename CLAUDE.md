@@ -62,6 +62,7 @@ A production dashboard for **Contempra Signs** (a sign shop in Winnipeg). It sit
   - A person can write a **note to self** ("Me" first in the To list). It is seen from the start and sets `done_seen_at` on Done, so it raises no badge, chime or done alert. It is left out of Sent by me.
   - **Edit:** the creator edits text and due date of an open Task Card (`PUT /api/task-cards/:id` `{ note, dueKind, dueDate }`; 403 not the creator, 409 `Only open tasks can be edited.`): `Edit` in the task view, Sent by me and docket notes opens the same form titled `Edit Task Card`. One for someone else becomes new again for them (`seen_at = NULL`: badge + chime). `edited_at` → `Edited` tag.
   - **History** lists every finished Task Card I sent or received (labels `Sent by me`, `Sent by <name>`, `Note to self`), newest `done_at` first, 50 per page with Show more (`GET /api/task-cards?box=history&page=N`).
+  - **Scheduled tasks** (spec `2026-12-14-scheduled-tasks-design.md`, migration 0026): New Task Card → **Repeat** `Never` · `Every weekday` (Mon–Fri) · `Weekly` · `Monthly`, with Starts / Ends (calendar) / Time (default 07:00 Winnipeg) and one or more people (chips). Weekly = Starts' weekday, Monthly = Starts' day of month (last day in shorter months); a Saturday/Sunday moves to Monday (label says so: `Every Monday`). Table `scheduled_tasks` (`to_user_ids` JSON, `last_date` = last Winnipeg day the cron handled, `paused_at`, `deleted_at`); rules in `src/shared/scheduledTasks.ts`. The 5-minute cron runs `generateScheduledTasks` (`src/worker/tasks/scheduled.ts`) **before** the sheet check: one Task Card per active recipient (`task_cards.schedule_id`, `due_kind 'date'`, `due_date` = that day, new: badge + chime even for myself), once a day after its time; missed past days are never made; a deactivated creator's schedules make none. Cards show `Repeats · <label>`; open after their day = `overdue` (DTO) → `Overdue · Mon Dec 14` and a slow 3 s blink (`animate-blink-slow`, none with reduced motion); no Edit/Delete on them. Done gives the creator no alert; scheduled cards are left out of the creator's Sent by me and History. My Cards → **Scheduled** (`?show=scheduled`): my schedules (Admin: all, `By <name>`) with `Next: <day>`; open one for Edit (title `Edit Scheduled Task`; future cards only), Pause / Resume, Delete (soft; cards stay) and its History (`<day> · <name> · Done Mon 9:40 AM` / `Open`, red when overdue; 50 per page). Routes `GET/POST /api/scheduled-tasks`, `PUT/DELETE /api/scheduled-tasks/:id`, `POST …/:id/pause|resume`, `GET …/:id/history?page=N` (creator or Admin; 403 `This schedule is not yours.`).
 - **Card photos** (Installer, Measure, Finishing / Packaging). Taken with the phone camera, resized in the browser, uploaded to one Drive folder per docket. Thumbnails are kept in R2. Adding or removing one logs `Updated Photos (n)` in History.
   - **Packed at** (spec `2026-11-30-packaging-photos-design.md`): Finishing's Photos sit under "I left this job at… ★" (unchanged; it still blocks Continue/Done). `packed` (`src/worker/cards/packed.ts`) in `GET /api/virtual-dockets/:wo` and `GET /api/dockets/:wo` lists each Finishing card with a location or photos; Read Docket and the docket detail (Details) show it as "Packed at" with thumbnails from `GET /api/virtual-dockets/:wo/photos/:id/thumb` (any signed-in user, Finishing photos only). History shows `Updated I left this job at… (<text>)`.
 - **Area colors** with a legend, current-area chips on the Main Dashboard, and white cards even in dark mode.
@@ -118,7 +119,7 @@ A production dashboard for **Contempra Signs** (a sign shop in Winnipeg). It sit
   - Gateways: `src/worker/google/{sheets,drive,oauth,gateways}.ts`; chosen Drive folders + Picker config in `driveFolders.ts`. Tests swap in fakes with `__setTestGateways`.
   - `drive.file` only lets the app see files it created or that the owner picked in the Google Picker (`src/web/google/picker.ts`). A "2026" folder made by hand inside a chosen folder is invisible to the app, so it makes its own.
 - **Crons** (`wrangler.jsonc`):
-  - `*/5 * * * *`: incremental sheet sync, then retries for Drive PDF copies, then retries for card → sheet writes.
+  - `*/5 * * * *`: scheduled Task Cards (always, even with no sheet), then incremental sheet sync, retries for Drive PDF copies, retries for card → sheet writes.
   - `0 8 * * *` (3 AM Winnipeg): nightly reconcile and Trash purge.
 - **PDF:** rendered in the browser with `@react-pdf/renderer` (lazy chunk) and uploaded with `PUT /api/virtual-dockets/:wo/pdf`. The Drive copy happens in the background, with retries.
 
@@ -131,12 +132,14 @@ src/shared/            pure rules shared by worker + web
   cards.ts             roles, areas, colors, card fields per role, Continue blockers, normalizeJob, sheet cell text
   labour.ts            LABOUR autofill rules: empty row, work text, merge of server fills into a draft
   taskCards.ts         task card due → time bucket
+  scheduledTasks.ts    scheduled tasks: occurs-on / next day (weekend → Monday), labels, Winnipeg clock
   stickyNotes.ts       docket notes order + the sheet's Sticky Notes cell text
   staffRoster.ts       approved staff list for the Admin "Import staff" tool
   types.ts             DTOs
 src/worker/
   index.ts             routes mount order + cron handler
-  routes/              auth, users, staffImport, dockets, virtualDockets, cards, cardPhotos, taskCards, google, sync
+  routes/              auth, users, staffImport, dockets, virtualDockets, cards, cardPhotos, taskCards, scheduledTasks, google, sync
+  tasks/scheduled.ts   cron: makes the day's scheduled Task Cards
   assistant/service.ts WhatsApp Assistant: AssistantService (RPC entrypoint, exported from index.ts), resolveAssistantUser, createAssistantDocket
   cards/               service (reconcile route → cards), actions (claim/fields/continue/send back), read (My Cards, Board, history), dto, sheetSync (Q–AD + Production tab + queue)
   dockets/             service (create/edit/cancel/trash), pdf, lock (D1 lease), errors
@@ -147,11 +150,11 @@ src/worker/
 src/web/
   pages/               Dashboard, MyCards, ProductionBoard, DocketEditor, AdminUsers, ImportStaff, ProductionColumns, ChangePassword, NonBilled, NeedsReview, Trash, Login, GoogleConnection
   cards/               CardTile, CardView, fields, PhotoField, resizePhoto, chime, useCardAlerts
-  tasks/               NewTaskCard, TaskCards (tile, view, Sent by me)
+  tasks/               NewTaskCard (incl. Repeat), TaskCards (tile, view, Sent by me), ScheduledTasks (Scheduled list, view, history)
   components/          Layout (nav, badge, sound toggle), DocketList, DocketDetail (tabs), DocketHistory, AreaChip/AreaLegend, BucketChip
   billing/             NonBilledTable, Pagination, exportXlsx (Non Billed Jobs)
   docket/              DocketPaper (paper replica), ProductionPanel (route editor), DocketPdf, afterSave
-migrations/            0001–0025 (D1; 0022–0023 = WhatsApp Assistant, 0024 = docket sticky notes, 0025 = cards.waiting_client + cards trigger). Add new ones as 0026_*.sql; never edit an applied one
+migrations/            0001–0026 (D1; 0022–0023 = WhatsApp Assistant, 0024 = docket sticky notes, 0025 = cards.waiting_client + cards trigger, 0026 = scheduled_tasks + task_cards.schedule_id). Add new ones as 0027_*.sql; never edit an applied one
 data/catalogs/         material lists: roll-print, flatbed (Print FB), laminate (Laminate Roll)
 scripts/               publish.ps1, set-google-secrets.ps1, set-google-picker.ps1, dev-setup.mjs, create-admin.mjs, import-fixture.mjs, xlsx_to_values.py, go-live-reset.sql / go-live-reset-r2.mjs / go-live-r2-keys.sql / go-live-counts.sql
 test/                  shared/ (pure), worker/ (vitest-pool-workers + fakes), web/ (jsdom + mockApi)
@@ -225,7 +228,7 @@ test/                  shared/ (pure), worker/ (vitest-pool-workers + fakes), we
    5. Have a fresh reviewer check the whole branch, and fix what it finds that matters.
    6. Ask "¿Hago merge a main y publico?"
 3. **Verification before saying "done":**
-   - `npx vitest run` passes (today 817 tests).
+   - `npx vitest run` passes (today 849 tests).
    - `npm run typecheck` is clean.
    - For UI changes, check the page in the local preview, including phone width 375 px: no horizontal scroll.
 4. **Commit messages:**
@@ -327,6 +330,7 @@ git push origin main
 - **Cards stay white in dark mode.** They carry the `.force-light` class, which reapplies the light tokens.
 - **Area chip text uses per-area `--area-*-ink` tokens.** A test enforces AA contrast in both themes.
 - **Modals keep `onClose` in a ref.** A parent refresh (the dashboard refetches every 30 s, the alerts poll every 20 s) must not steal focus or repeat side effects.
+- **Time zone data differs:** workerd and Chrome put America/Winnipeg at UTC-5 in December, Node at UTC-6. Never hard-code a Winnipeg offset in tests: derive it from `businessClock` (see `test/worker/scheduledTasks.test.ts` `local()`), or use July dates.
 - **Polling:** the alerts poll (`/api/my-cards/summary`) runs every 20 s for every signed-in user (anyone can receive Task Cards), every 60 s in a hidden tab. The dashboard list and header refetch every 30 s (History every 5 min), the Production Board every 20 s (always the whole board; its ETag adds `board_version`, bumped by a trigger on active-card field saves, which do not bump `data_version`); all pause in a hidden tab (TanStack default).
 - **D1 allows 100 bound parameters per statement.** Pass lists as one JSON array (`json_each(?) j CROSS JOIN t ON t.id = j.value`), never one `?` per item (`toCardDTOs` broke with >99 active cards).
 - **D1 rows read (free plan: 5M/day).** Spec `2026-11-27-d1-rows-read-design.md`. D1 counts every index entry, table row and temp-table (sort, GROUP BY) row visited. Rules:
