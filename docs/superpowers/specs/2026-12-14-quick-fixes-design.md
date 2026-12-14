@@ -82,3 +82,8 @@ Printer Roll, Printer FB, Laminate Roll, Liquid Lam):
 - `test/worker`: card DTO trae el nombre de archivo del docket (card de Designer → SAVED AS → nada); Proof sent bloqueado sin nombre.
 - `test/web`: combobox (abrir con la flecha, filtrar al escribir, Enter, Escape, valor libre); cabecera `File:` en las cards; prellenado desde SAVED AS.
 - Revisión en vista previa local a 375 px.
+
+## Corrección del dueño (2026-12-14, después de publicar)
+
+`Designed` y `Exported` no son las dos obligatorias: basta con **una** de las dos (algunos trabajos solo se diseñan, otros solo se exportan).
+Continue, Done y Proof sent piden al menos una: `Mark "Designed" or "Exported" to continue` / `… to send a proof`. Las dos llevan ★.

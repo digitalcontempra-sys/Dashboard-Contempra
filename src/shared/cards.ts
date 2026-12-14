@@ -12,6 +12,8 @@ export type FieldSpec = {
   kind: "check" | "text" | "choice" | "catalog" | "photos" | "date";
   options?: { value: string; label: string }[];
   required?: boolean;
+  /** One check of this group must be marked (any one is enough), e.g. Designed or Exported. */
+  oneOf?: string;
 };
 
 /** Role order, used to sort areas (matches roles.sort). */
@@ -93,8 +95,9 @@ const FILE: FieldSpec = {
 
 export const CARD_FIELDS: Record<string, FieldSpec[]> = {
   designer: [
-    check("designed", "Designed", true),
-    check("exported", "Exported", true),
+    // One of the two is enough: some jobs are only designed, others only exported.
+    { ...check("designed", "Designed"), oneOf: "design" },
+    { ...check("exported", "Exported"), oneOf: "design" },
     check("sentProof", "Sent proof"),
     check("proofApproved", "Proof approved"),
     check("onHold", "On hold"),
@@ -209,6 +212,16 @@ export function sanitizeFields(roleId: string, input: unknown): CardFields {
 
 const filled = (v: unknown) => typeof v === "string" && v.trim() !== "";
 
+/** `Mark "A" or "B"` when no check of a one-of group is marked, else null. */
+export function oneOfBlocker(specs: FieldSpec[], f: CardFields): string | null {
+  const groups = new Map<string, FieldSpec[]>();
+  for (const s of specs) if (s.oneOf) groups.set(s.oneOf, [...(groups.get(s.oneOf) ?? []), s]);
+  for (const g of groups.values()) {
+    if (!g.some((s) => f[s.key] === true)) return `Mark ${g.map((s) => `"${s.label}"`).join(" or ")}`;
+  }
+  return null;
+}
+
 export function continueBlocker(
   roleId: string,
   f: CardFields,
@@ -220,6 +233,8 @@ export function continueBlocker(
     return block("File is missing. Send it back to Design.", true);
   }
   if ((roleId === "colex" || roleId === "contour_cut") && f.cutFileMissing === true) return block("Cut file is missing. Send it back to Design.", true);
+  const group = oneOfBlocker(specs, f);
+  if (group) return block(`${group} to continue`);
   for (const s of specs) {
     const required = s.required || (roleId === "designer" && s.key === "proofApproved" && ctx.proofRequired);
     if (required && s.kind === "check" && f[s.key] !== true) return block(`Mark "${s.label}" to continue`);

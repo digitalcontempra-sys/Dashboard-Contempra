@@ -18,8 +18,9 @@ describe("approvalKind", () => {
 });
 
 describe("approvalBlocker", () => {
-  it("a proof needs Designed and the file name; a sample needs nothing", () => {
-    expect(approvalBlocker("designer", {})).toBe('Mark "Designed" to send a proof');
+  it("a proof needs Designed or Exported and the file name; a sample needs nothing", () => {
+    expect(approvalBlocker("designer", {})).toBe('Mark "Designed" or "Exported" to send a proof');
+    expect(approvalBlocker("designer", { exported: true, file: "A.pdf" })).toBeNull();
     expect(approvalBlocker("designer", { designed: true, file: "" })).toBe('Fill in "File name" to send a proof');
     expect(approvalBlocker("designer", { designed: true, file: "A.pdf" })).toBeNull();
     expect(approvalBlocker("printer_roll", {})).toBeNull();

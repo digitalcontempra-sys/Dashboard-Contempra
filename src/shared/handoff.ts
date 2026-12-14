@@ -31,7 +31,7 @@ export const CLIENT_STATUS: Record<ClientWait, string> = {
 /** What a card needs before its proof goes to the client (a sample needs nothing). */
 export function approvalBlocker(roleId: string, f: Record<string, unknown>): string | null {
   if (approvalKind(roleId) !== "proof") return null;
-  if (f.designed !== true) return 'Mark "Designed" to send a proof';
+  if (f.designed !== true && f.exported !== true) return 'Mark "Designed" or "Exported" to send a proof';
   if (typeof f.file !== "string" || f.file.trim() === "") return 'Fill in "File name" to send a proof';
   return null;
 }

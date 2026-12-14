@@ -190,7 +190,7 @@ describe("card moves", () => {
   it("Proof sent keeps the card with the designer, waiting for the client; the creator gets nothing", async () => {
     const mine = await cardOf(wo, t.ids.ira);
     await setDesignFields(wo, {});
-    expect(await errorOf(await move(mine, "proof-sent", ira))).toBe('Mark "Designed" to send a proof');
+    expect(await errorOf(await move(mine, "proof-sent", ira))).toBe('Mark "Designed" or "Exported" to send a proof');
     await setDesignFields(wo, { designed: true, file: "Logo.pdf" });
     expect((await move(mine, "proof-sent", ira)).status).toBe(200);
     const after = await cardOf(wo, t.ids.ira);

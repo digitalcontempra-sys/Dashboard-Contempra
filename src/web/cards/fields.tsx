@@ -31,7 +31,8 @@ type Props = {
   cardId?: number;
 };
 
-const required = (s: FieldSpec) => (s.required ? <span className="text-accent" aria-hidden="true"> ★</span> : null);
+// A one-of check (Designed or Exported) gets the star too: the blocker says one is enough.
+const required = (s: FieldSpec) => (s.required || s.oneOf ? <span className="text-accent" aria-hidden="true"> ★</span> : null);
 
 /** The editors for one role's card fields, in the spec's order. */
 export function CardFieldsEditor({ roleId, values, onChange, disabled, placeholders = {}, cardId }: Props) {

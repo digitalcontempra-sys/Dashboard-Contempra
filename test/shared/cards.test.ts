@@ -50,18 +50,19 @@ describe("continueBlocker", () => {
     expect(msg("finishing", { packaged: "ready", leftAt: "Rack 3", photos: "0" })).toBeNull();
     expect(msg("finishing", { packaged: "ready", photos: "2" })).toBe('Fill in "I left this job at…" to continue');
   });
-  it("designer needs Designed, Exported and the file name; Proof approved only when proof is required", () => {
-    const ready = { designed: true, exported: true, file: "ACME-sign.pdf" };
-    expect(msg("designer", {})).toBe('Mark "Designed" to continue');
-    expect(msg("designer", { designed: true })).toBe('Mark "Exported" to continue');
+  it("designer needs Designed or Exported (one is enough) and the file name; Proof approved only when proof is required", () => {
+    const ready = { designed: true, file: "ACME-sign.pdf" };
+    expect(msg("designer", {})).toBe('Mark "Designed" or "Exported" to continue');
+    expect(msg("designer", { designed: true })).toBe('Fill in "File name" to continue');
+    expect(msg("designer", { exported: true, file: "A.pdf" })).toBeNull();
     expect(msg("designer", { designed: true, exported: true, file: " " })).toBe('Fill in "File name" to continue');
     expect(msg("designer", ready)).toBeNull();
     expect(msg("designer", ready, { proofRequired: true })).toBe('Mark "Proof approved" to continue');
   });
   it("designer fields: Designed and Exported first, then the file name", () => {
     expect(CARD_FIELDS.designer.map((f) => [f.key, f.label, f.required ?? false])).toEqual([
-      ["designed", "Designed", true],
-      ["exported", "Exported", true],
+      ["designed", "Designed", false],
+      ["exported", "Exported", false],
       ["sentProof", "Sent proof", false],
       ["proofApproved", "Proof approved", false],
       ["onHold", "On hold", false],
