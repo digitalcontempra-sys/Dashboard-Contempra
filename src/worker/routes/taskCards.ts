@@ -1,4 +1,5 @@
 import { Hono, type Context } from "hono";
+import { repeatLabel, type Repeat } from "../../shared/scheduledTasks";
 import { TASK_NOTE_MAX, taskBucket, type TaskDue, type TaskDueKind } from "../../shared/taskCards";
 import { todayInBusinessTz } from "../../shared/rules";
 import { orderNotes } from "../../shared/stickyNotes";
@@ -23,10 +24,14 @@ type Row = {
   done_seen_at: string | null;
   work_order: string | null;
   edited_at: string | null;
+  schedule_id: number | null;
+  repeat: Repeat | null;
+  starts_on: string | null;
 };
 
-const SELECT = `SELECT t.*, uf.full_name AS from_name, ut.full_name AS to_name FROM task_cards t
-  JOIN users uf ON uf.id = t.from_user JOIN users ut ON ut.id = t.to_user`;
+const SELECT = `SELECT t.*, uf.full_name AS from_name, ut.full_name AS to_name, s.repeat, s.starts_on FROM task_cards t
+  JOIN users uf ON uf.id = t.from_user JOIN users ut ON ut.id = t.to_user
+  LEFT JOIN scheduled_tasks s ON s.id = t.schedule_id`;
 const SENT_DAYS = 30;
 const HISTORY_PAGE = 50;
 const KINDS: TaskDueKind[] = ["none", "rush", "today", "date"];
@@ -49,6 +54,9 @@ function toDto(r: Row, viewer: { id: number; accessLevel: string }, today: strin
     isNew: inbox ? r.status === "open" && !r.seen_at : r.status === "done" && !r.done_seen_at,
     workOrder: seesDockets ? (r.work_order ?? null) : null,
     editedAt: r.edited_at ?? null,
+    repeatLabel: r.repeat && r.starts_on ? repeatLabel(r.repeat, r.starts_on) : null,
+    // A scheduled card left open after its day: it blinks slowly until someone presses Done.
+    overdue: r.schedule_id !== null && r.status === "open" && r.due_date !== null && r.due_date < today,
   };
 }
 
@@ -125,7 +133,9 @@ taskCardRoutes.get("/task-cards", async (c) => {
   if (c.req.query("box") === "sent") {
     const since = new Date(Date.now() - SENT_DAYS * 86_400_000).toISOString();
     const { results } = await c.env.DB.prepare(
-      `${SELECT} WHERE t.from_user = ? AND t.to_user <> t.from_user AND (t.status = 'open' OR t.done_at >= ?) ORDER BY t.created_at DESC`,
+      // Scheduled cards are followed in their schedule's History, not here (a daily card would flood it).
+      `${SELECT} WHERE t.from_user = ? AND t.to_user <> t.from_user AND t.schedule_id IS NULL AND (t.status = 'open' OR t.done_at >= ?)
+       ORDER BY t.created_at DESC`,
     )
       .bind(me.id, since)
       .all<Row>();
@@ -135,7 +145,8 @@ taskCardRoutes.get("/task-cards", async (c) => {
     const asked = Number(c.req.query("page"));
     const page = Number.isSafeInteger(asked) && asked >= 1 ? asked : 1;
     const { results } = await c.env.DB.prepare(
-      `${SELECT} WHERE (t.from_user = ?1 OR t.to_user = ?1) AND t.status = 'done' ORDER BY t.done_at DESC, t.id DESC LIMIT ?2 OFFSET ?3`,
+      `${SELECT} WHERE (t.to_user = ?1 OR (t.from_user = ?1 AND t.schedule_id IS NULL)) AND t.status = 'done'
+       ORDER BY t.done_at DESC, t.id DESC LIMIT ?2 OFFSET ?3`,
     )
       .bind(me.id, HISTORY_PAGE + 1, (page - 1) * HISTORY_PAGE)
       .all<Row>();
@@ -188,9 +199,11 @@ taskCardRoutes.post("/task-cards/:id/done", async (c) => {
   if (denied) return denied;
   const now = new Date().toISOString();
   const r = await c.env.DB.prepare(
-    // A note to self raises no "done" alert: the sender is the one who finished it.
+    // A note to self raises no "done" alert: the sender is the one who finished it. Nor does a scheduled
+    // card (a daily alert would be noise); its creator sees it in the schedule's History.
     `UPDATE task_cards SET status = 'done', done_at = ?1, seen_at = coalesce(seen_at, ?1),
-       done_seen_at = CASE WHEN from_user = to_user THEN ?1 ELSE done_seen_at END WHERE id = ?2 AND status = 'open'`,
+       done_seen_at = CASE WHEN from_user = to_user OR schedule_id IS NOT NULL THEN ?1 ELSE done_seen_at END
+     WHERE id = ?2 AND status = 'open'`,
   )
     .bind(now, t.id)
     .run();

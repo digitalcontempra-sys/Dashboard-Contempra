@@ -18,6 +18,7 @@ import { purgeTrash } from "./dockets/service";
 import { retryPendingDrive } from "./dockets/pdf";
 import { retryCardSheet } from "./cards/sheetSync";
 import { runIncrementalSync } from "./sync/incremental";
+import { generateScheduledTasks } from "./tasks/scheduled";
 import { runNightlyReconcile } from "./sync/nightly";
 import { isSheetConfigured, recordFailure } from "./sync/syncDockets";
 import { getConnection, GoogleDisconnectedError } from "./google/oauth";
@@ -48,6 +49,8 @@ export default {
   async scheduled(controller, env, ctx) {
     // No sheet configured yet (e.g. a trial deploy loaded from an export): nothing to sync.
     if (controller.cron === NIGHTLY_CRON) ctx.waitUntil(purgeTrash(env));
+    // Scheduled task cards need no Google: before the sheet check.
+    else ctx.waitUntil(generateScheduledTasks(env, new Date()).catch((e) => console.error("scheduled tasks", e)));
     if (!(await isSheetConfigured(env))) {
       // Say why sync stopped, so the dashboard banner explains it.
       const conn = await getConnection(env.DB);

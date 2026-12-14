@@ -252,6 +252,10 @@ export type TaskCardDTO = {
   workOrder: string | null;
   /** Last edit by its creator, or null. */
   editedAt: string | null;
+  /** Made by a schedule: its repeat ("Every weekday"), else null. */
+  repeatLabel: string | null;
+  /** A scheduled card still open after its day. */
+  overdue: boolean;
 };
 
 /** One page of finished Task Cards I sent or received, newest first. */

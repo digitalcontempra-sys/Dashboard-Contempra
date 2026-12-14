@@ -66,8 +66,9 @@ describe("labels and clock", () => {
   });
 
   it("reads the Winnipeg date and time", () => {
-    expect(businessClock(new Date("2026-12-14T13:05:00Z"))).toEqual({ date: "2026-12-14", time: "07:05" });
-    expect(businessClock(new Date("2026-12-15T05:30:00Z"))).toEqual({ date: "2026-12-14", time: "23:30" });
+    // July: CDT (UTC-5) in every time-zone database.
+    expect(businessClock(new Date("2026-07-14T12:05:00Z"))).toEqual({ date: "2026-07-14", time: "07:05" });
+    expect(businessClock(new Date("2026-07-15T04:30:00Z"))).toEqual({ date: "2026-07-14", time: "23:30" });
     expect(businessClock(new Date("2026-07-01T05:00:00Z"))).toEqual({ date: "2026-07-01", time: "00:00" });
   });
 
