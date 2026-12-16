@@ -270,7 +270,6 @@ describe("Stage columns", () => {
     expect(sheetRow(d.workOrder)[10]).toBe("ira");
 
     await move(await cardOf(d.workOrder, s.ids.ira), "continue", ira, { to: [{ userId: s.ids.erin, instruction: "Print" }] });
-    await post(`/api/cards/${(await cardOf(d.workOrder, s.ids.erin)).id}/claim`, erin);
     await flushCardSheet(env, d.workOrder);
     expect(sheetRow(d.workOrder)[10]).toBe("erin");
 
@@ -298,7 +297,7 @@ describe("Stage columns", () => {
   });
 
   it("column K is cleared when no card is active and not all are done", () => {
-    const card = { status: "waiting", role_id: "colex", role_label: "Colex", assignee_ids: "[]", fields_json: "{}", claimed_name: null };
+    const card = { status: "waiting", role_id: "colex", role_label: "Colex", assignee_ids: "[]", fields_json: "{}" };
     const cells = stageRowCells([card] as unknown as Parameters<typeof stageRowCells>[0], new Map(), { hold: null, comp: null });
     expect(cells.K).toBe("");
   });
@@ -368,9 +367,7 @@ describe("Docket Tracking tab", () => {
     const d = await handDocket(s.manager, [{ userId: s.ids.ira, instruction: "Logo" }]);
     await setDesignFields(d.workOrder, DESIGN_READY);
     const wo = d.workOrder;
-    await post(`/api/cards/${(await cardOf(wo, s.ids.ira)).id}/claim`, ira);
     await move(await cardOf(wo, s.ids.ira), "continue", ira, { to: [{ userId: s.ids.erin, instruction: "Print 2 banners 3x6" }] });
-    await post(`/api/cards/${(await cardOf(wo, s.ids.erin)).id}/claim`, erin);
     await flushCardSheet(env, wo);
     await flushCardSheet(env, wo);
     const rows = s.g.sheet.tabs[TRACKING_TAB].filter((x) => String(x[0]) === wo);
@@ -379,10 +376,8 @@ describe("Docket Tracking tab", () => {
     expect(lines(wo)).toEqual([
       ["mgr", "created"],
       ["ira", "received from mgr"],
-      ["ira", "started"],
       ["ira", "sent to erin (Print 2 banners 3x6)"],
       ["erin", "received from ira"],
-      ["erin", "started"],
     ]);
 
     await move(await cardOf(wo, s.ids.erin), "send-back", erin, { reason: "Wrong size" });
@@ -399,7 +394,7 @@ describe("Docket Tracking tab", () => {
     await move(creator, "close", s.manager);
     await post(`/api/cards/${creator.id}/restore`, s.admin);
     await flushCardSheet(env, wo);
-    expect(lines(wo).slice(6)).toEqual([
+    expect(lines(wo).slice(4)).toEqual([
       ["erin", "returned to ira (Wrong size)"],
       ["ira", "proof sent to client"],
       ["ira", "approved"],

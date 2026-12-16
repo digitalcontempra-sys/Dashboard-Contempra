@@ -70,21 +70,15 @@ describe("sending a docket to a team", () => {
     }
   });
 
-  it("the first to start it takes it; the other member can no longer move it", async () => {
+  it("any member can work on it; the first to move it takes it", async () => {
     const d = await handDocket(s.manager, toTeam() as never);
     const c = await cardOf(d.workOrder, s.ids.gary);
-    expect((await post(`/api/cards/${c.id}/claim`, gary)).status).toBe(200);
-    const again = await post(`/api/cards/${c.id}/claim`, dennis);
-    expect(again.status).toBe(409);
-    expect(await errorOf(again)).toBe("gary is already on it.");
-    await put(`/api/cards/${c.id}/fields`, gary, { fields: { installed: true }, version: c.version });
+    expect((await put(`/api/cards/${c.id}/fields`, dennis, { fields: { installed: true }, version: c.version })).status).toBe(200);
     const fresh = await cardOf(d.workOrder, s.ids.gary);
-    const taken = await move(fresh, "done", dennis);
-    expect(taken.status).toBe(409);
-    expect(await errorOf(taken)).toBe("gary is already on it.");
-    // Still shown to Dennis, with who has it.
-    expect((await myCards(dennis))[0].claimedBy?.name).toBe("gary");
     expect((await move(fresh, "done", gary)).status).toBe(200);
+    const late = await move(fresh, "done", dennis);
+    expect(late.status).toBe(409);
+    expect(await errorOf(late)).toMatch(/^This card was already moved by /);
     expect(await myCards(gary)).toEqual([]);
     expect(await myCards(dennis)).toEqual([]);
   });
@@ -162,26 +156,15 @@ describe("review fixes", () => {
     expect(text).not.toContain("Continue → ?");
   });
 
-  it("starting a team card moves its version, so a member's stale move is refused", async () => {
+  it("any member can add photos to it", async () => {
     const d = await handDocket(s.manager, toTeam() as never);
     const c = await cardOf(d.workOrder, s.ids.gary);
-    await env.DB.prepare("UPDATE cards SET fields_json = ? WHERE id = ?").bind(JSON.stringify({ installed: true }), c.id).run();
-    await post(`/api/cards/${c.id}/claim`, gary);
-    const stale = await move(c, "done", dennis);
-    expect(stale.status).toBe(409);
-    expect((await allCards(d.workOrder))[0].status).toBe("active");
-  });
-
-  it("only whoever took a team card can add photos to it", async () => {
-    const d = await handDocket(s.manager, toTeam() as never);
-    const c = await cardOf(d.workOrder, s.ids.gary);
-    await post(`/api/cards/${c.id}/claim`, gary);
+    await env.DB.prepare("UPDATE cards SET claimed_by = ? WHERE id = ?").bind(s.ids.gary, c.id).run(); // old data
     const form = new FormData();
     form.append("photo", new File([new Uint8Array([1, 2, 3])], "a.jpg", { type: "image/jpeg" }));
     form.append("thumb", new File([new Uint8Array([1])], "t.jpg", { type: "image/jpeg" }));
     const res = await api(`/api/cards/${c.id}/photos`, { method: "POST", cookie: dennis, body: form });
-    expect(res.status).toBe(409);
-    expect(await errorOf(res)).toBe("gary is already on it.");
+    expect(await errorOf(res)).not.toBe("gary is already on it.");
   });
 
   it("a person can't be chosen both alone and in their team", async () => {

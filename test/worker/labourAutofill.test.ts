@@ -32,10 +32,9 @@ async function toIra(form = docketForm()) {
 }
 
 describe("labour autofill on a production move", () => {
-  it("Done fills the next empty row: who started it, the area, Winnipeg date, no hours", async () => {
+  it("Done fills the next empty row: who it was sent to, the area, Winnipeg date, no hours", async () => {
     const { ira, wo } = await toIra();
     const before = await docket(wo);
-    await post(`/api/cards/${(await cardOf(wo, t.ids.ira)).id}/claim`, ira);
     expect((await move(await cardOf(wo, t.ids.ira), "done", ira)).status).toBe(200);
     const after = await docket(wo);
     expect(after.form.labour[0]).toEqual({ name: "ira", work: "General", hrs: "", date: today() });
@@ -43,16 +42,9 @@ describe("labour autofill on a production move", () => {
     expect(after.version).toBe(before.version + 1);
   });
 
-  it("without I'm on it, the row names whoever moved the card", async () => {
+  it("a manager finishing someone's card writes the person it was sent to", async () => {
     const { wo } = await toIra();
     expect((await move(await cardOf(wo, t.ids.ira), "done", t.manager)).status).toBe(200);
-    expect((await labour(wo))[0].name).toBe("mgr");
-  });
-
-  it("a manager finishing a card someone started writes the person who started it", async () => {
-    const { ira, wo } = await toIra();
-    await post(`/api/cards/${(await cardOf(wo, t.ids.ira)).id}/claim`, ira);
-    await move(await cardOf(wo, t.ids.ira), "done", t.manager);
     expect((await labour(wo))[0].name).toBe("ira");
   });
 
@@ -119,7 +111,7 @@ describe("labour autofill on a production move", () => {
     const rows = await labour(wo);
     expect(rows[0]).toEqual({ name: "", work: "", hrs: "2", date: "" });
     expect(rows[1]).toEqual({ name: "Bob", work: "Weld", hrs: "", date: "" });
-    expect(rows[2].name).toBe("mgr");
+    expect(rows[2].name).toBe("ira");
   });
 
   it("a full table adds nothing and notes 'Labour table full' in the card's History", async () => {
@@ -135,16 +127,15 @@ describe("labour autofill on a production move", () => {
     expect(done.detail).toBe("Done, back to mgr · Labour table full");
   });
 
-  it("a team card writes the member who took it", async () => {
-    const gary = await t.staffWith("gary", "installer");
-    await t.staffWith("dennis", "installer");
+  it("a team card writes the member who moved it", async () => {
+    await t.staffWith("gary", "installer");
+    const dennis = await t.staffWith("dennis", "installer");
     const team = (await (await post("/api/teams", t.admin, { name: "Team B", memberIds: [t.ids.gary, t.ids.dennis] })).json()) as { id: number };
     const d = await handDocket(t.manager, [{ teamId: team.id, instruction: "Install" } as never]);
     const c = (await allCards(d.workOrder)).find((x) => x.role_id === "installer")!;
-    await post(`/api/cards/${c.id}/claim`, gary);
     await setFields(c.id, { installed: true });
-    expect((await move(await card(c.id), "done", t.manager)).status).toBe(200);
-    expect((await labour(d.workOrder))[0]).toMatchObject({ name: "gary", work: "Installer" });
+    expect((await move(await card(c.id), "done", dennis)).status).toBe(200);
+    expect((await labour(d.workOrder))[0]).toMatchObject({ name: "dennis", work: "Installer" });
   });
 
   it("marks the stored PDF as stale so it is generated again", async () => {
@@ -177,7 +168,7 @@ describe("labour autofill on a production move", () => {
   });
 
   it("a docket without a virtual docket (born in the sheet) gets nothing", async () => {
-    const plan = await planLabourFill(env.DB, { work_order: "91487", stage: null, claimed_by: null, role_id: "general", fields_json: "{}" }, t.ids.mgr, new Date());
+    const plan = await planLabourFill(env.DB, { work_order: "91487", stage: null, assignee_ids: "[]", team_id: null, role_id: "general", fields_json: "{}" }, t.ids.mgr, new Date());
     expect(plan).toBeNull();
   });
 });
@@ -193,7 +184,7 @@ describe("Edit Docket save vs. labour autofill", () => {
     expect(res.status).toBe(200);
     const saved = (await res.json()) as VirtualDocketDTO;
     expect(saved.form.body).toBe("Changed");
-    expect(saved.form.labour.slice(0, 2).map((r) => r.name)).toEqual(["Bob", "mgr"]);
+    expect(saved.form.labour.slice(0, 2).map((r) => r.name)).toEqual(["Bob", "ira"]);
     expect(saved.version).toBe(opened.version + 2);
   });
 
@@ -222,7 +213,7 @@ describe("Edit Docket save vs. labour autofill", () => {
     expect(res.status).toBe(200);
     const after = await docket(wo);
     expect(after.form.body).toBe("Mid-save");
-    expect(after.form.labour[0].name).toBe("mgr");
+    expect(after.form.labour[0].name).toBe("ira");
     expect(after.version).toBe(opened.version + 2);
   });
 
@@ -230,6 +221,6 @@ describe("Edit Docket save vs. labour autofill", () => {
     const { wo } = await toIra();
     const v = (await docket(wo)).version;
     await move(await cardOf(wo, t.ids.ira), "done", t.manager);
-    expect((await docket(wo)).labourFills).toEqual([{ version: v + 1, index: 0, row: { name: "mgr", work: "General", hrs: "", date: today() } }]);
+    expect((await docket(wo)).labourFills).toEqual([{ version: v + 1, index: 0, row: { name: "ira", work: "General", hrs: "", date: today() } }]);
   });
 });

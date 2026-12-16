@@ -40,7 +40,7 @@ describe("go-live reset", () => {
     const ira = await s.staffWith("ira", "designer");
     const { workOrder: wo } = await handDocket(s.manager, [{ userId: s.ids.ira, instruction: "Design it" }]);
     const card = await cardOf(wo, s.ids.ira);
-    expect((await post(`/api/cards/${card.id}/claim`, ira, { version: card.version })).status).toBe(200);
+    expect((await api(`/api/cards/${card.id}/fields`, { method: "PUT", cookie: ira, json: { fields: { file: "logo.ai" }, version: card.version } })).status).toBe(200);
     await env.DOCKETS_BUCKET.put(`dockets/${wo}.pdf`, "pdf");
     await env.DB.prepare("UPDATE virtual_dockets SET pdf_key = ?, drive_file_id = 'f1', drive_status = 'pending' WHERE work_order = ?")
       .bind(`dockets/${wo}.pdf`, wo)

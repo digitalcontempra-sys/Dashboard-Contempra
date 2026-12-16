@@ -85,12 +85,11 @@ const VENDOR_PICKUP_SQL = `EXISTS (SELECT 1 FROM cards c WHERE c.work_order = do
 /** Areas (role ids) with an active card, comma-separated. */
 const AREAS_SQL = `(SELECT group_concat(DISTINCT c.role_id) FROM cards c WHERE c.work_order = dockets.work_order AND c.status = 'active')`;
 /**
- * Who has the docket now: per active card, whoever started it, else the people it was sent to
- * (a team card with neither gives the area alone). role<US>name rows joined by <RS>.
+ * Who has the docket now: per active card, the people it was sent to
+ * (a team card without people gives the area alone). role<US>name rows joined by <RS>.
  */
 const HOLDERS_SQL = `(SELECT group_concat(c.role_id || char(31) || coalesce(u.full_name, ''), char(30))
-  FROM cards c LEFT JOIN users u ON (c.claimed_by IS NOT NULL AND u.id = c.claimed_by)
-    OR (c.claimed_by IS NULL AND u.id IN (SELECT value FROM json_each(c.assignee_ids)))
+  FROM cards c LEFT JOIN users u ON u.id IN (SELECT value FROM json_each(c.assignee_ids))
   WHERE c.work_order = dockets.work_order AND c.status = 'active')`;
 /** Every card of the docket is done (and it has at least one). */
 const PRODUCTION_DONE_SQL = `(EXISTS (SELECT 1 FROM cards c WHERE c.work_order = dockets.work_order)

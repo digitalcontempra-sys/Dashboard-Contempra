@@ -4,7 +4,7 @@ import { TIME_BUCKETS, todayInBusinessTz, type TimeBucket } from "../../shared/r
 import type { CardDTO } from "../../shared/types";
 import type { AppEnv } from "../app";
 import { requireAuth, requireLevel } from "../auth/sessions";
-import { claimCard, saveCardFields } from "../cards/actions";
+import { saveCardFields } from "../cards/actions";
 import { approveClient, closeDocket, continueTo, finishCard, restoreCard, sendBackCard, sendToClient } from "../cards/handoff";
 import { board, boardStamp, cardHistory, docketHistory, getCard, listMyCards, markSeen, myCardsSummary, setSound } from "../cards/read";
 import { listNowWith, reassignCard, sendMore, takeBackCard } from "../cards/nowWith";
@@ -98,7 +98,6 @@ cardRoutes.post("/cards/:id/seen", async (c) => {
   return c.json({ ok: true });
 });
 
-cardRoutes.post("/cards/:id/claim", async (c) => reply(c, await claimCard(c.env, c.get("user"), cardId(c))));
 
 cardRoutes.put("/cards/:id/fields", async (c) => {
   const b = await body(c);

@@ -10,7 +10,6 @@ export const makeCard = (over: Partial<CardDTO> = {}): CardDTO => ({
   assigneeIds: [],
   team: true,
   teamName: null,
-  claimedBy: null,
   fields: {},
   returned: null,
   version: 0,

@@ -173,7 +173,6 @@ export type CardDTO = {
   team: boolean;
   /** Installer crew the card was sent to ("Team B"); null for a card sent to one person. */
   teamName: string | null;
-  claimedBy: { id: number; name: string } | null;
   fields: import("./cards").CardFields;
   returned: { reason: string; by: string } | null;
   version: number;
@@ -230,9 +229,9 @@ export type NowWithCardDTO = {
   id: number;
   version: number;
   roleId: string;
-  /** Whoever pressed I'm on it, else the team, else the people (same as sheet K). */
+  /** The team, else the people (same as sheet K). */
   holder: string;
-  state: "In progress" | "Starting" | "Returned" | "Waiting for client";
+  state: "Starting" | "Returned" | "Waiting for client";
   teamId: number | null;
   assigneeIds: number[];
 };

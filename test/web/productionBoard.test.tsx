@@ -68,7 +68,7 @@ describe("Production Board: All areas", () => {
               ...makeCard({ id: 1, workOrder: "9123", header: far("2000-01-01", "rush_today"), activatedAt: "2000-01-01T12:00:00Z", assigneeIds: [5] }),
               noMembers: false,
             },
-            { ...makeCard({ id: 2, workOrder: "9124", header: far(null, "rush_today"), claimedBy: { id: 6, name: "Mike Stone" } }), noMembers: false },
+            { ...makeCard({ id: 2, workOrder: "9124", header: far(null, "rush_today"), assigneeIds: [5] }), noMembers: false },
           ],
         },
         { roleId: "general", area: "General", cards: [] },
@@ -78,9 +78,9 @@ describe("Production Board: All areas", () => {
     const lam = await screen.findByRole("button", { name: "Open Laminate: 2 cards" });
     expect(within(lam).getByText("1 Rush/Today")).toBeInTheDocument();
     expect(within(lam).getByText("1 Overdue")).toBeInTheDocument();
-    expect(within(lam).getByText("1 waiting to start · 1 in progress")).toBeInTheDocument();
+    expect(within(lam).queryByText(/waiting to start|in progress/)).toBeNull();
     expect(within(lam).getByText(/^Oldest: \d+ days · #9123$/)).toBeInTheDocument();
-    expect(within(lam).getByText("People: Erin, Mike")).toBeInTheDocument();
+    expect(within(lam).getByText("People: Erin")).toBeInTheDocument();
     expect(within(lam).queryByText(/sent back/)).toBeNull();
     const design = screen.getByRole("button", { name: "Open Design: 0 cards" });
     expect(within(design).queryByText(/waiting|Oldest|People|Rush/)).toBeNull();

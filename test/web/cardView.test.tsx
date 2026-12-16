@@ -254,17 +254,11 @@ describe("CardView", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("This card was already moved by Erin.");
   });
 
-  it("I'm on it claims the card", async () => {
-    const { calls } = show(makeCard(), { "POST /api/cards/7/claim": () => makeCard({ claimedBy: { id: 2, name: "Ana Lopez" } }) });
-    await userEvent.click(screen.getByRole("button", { name: "I'm on it" }));
-    await waitFor(() => expect(calls.some((c) => c.url.pathname === "/api/cards/7/claim")).toBe(true));
-    expect(await screen.findByText("You're on it")).toBeInTheDocument();
+  it("has no I'm on it: the card is already the person's", () => {
+    show(makeCard());
     expect(screen.queryByRole("button", { name: "I'm on it" })).toBeNull();
-  });
-
-  it("others see who is working on it", () => {
-    show(makeCard({ claimedBy: { id: 9, name: "Seb Bastian" } }));
-    expect(screen.getByText("Seb is working on it")).toBeInTheDocument();
+    expect(screen.queryByText(/on it|working on it/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Done" })).toBeInTheDocument();
   });
 
   it("a waiting card is read-only", () => {
@@ -279,17 +273,10 @@ describe("CardView: team cards", () => {
   const teamCard = (over: Partial<CardDTO> = {}) =>
     handed({ roleId: "installer", team: false, teamName: "Team B", assigneeIds: [staffUser.id, 99], ...over });
 
-  it("shows the team and lets any member start it", () => {
+  it("shows the team and lets any member move it", () => {
     show(teamCard());
     expect(screen.getByText("Team B")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "I'm on it" })).toBeEnabled();
-  });
-
-  it("once another member started it, it is theirs: no actions for the others", async () => {
-    show(teamCard({ claimedBy: { id: 99, name: "Gary Smith" } }));
-    expect(await screen.findByText("Gary is on it")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "I'm on it" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Done" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Continue →" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Done" })).toBeInTheDocument();
   });
 });

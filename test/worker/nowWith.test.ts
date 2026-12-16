@@ -23,13 +23,12 @@ async function team(name: string, roleId: string, members: number[]) {
   return r!.id;
 }
 
-/** A docket handed by the manager to Ira (Print FB), who started it. */
+/** A docket handed by the manager to Ira (Print FB). */
 async function started() {
   const ira = await t.staffWith("ira", "printer_fb");
   const seb = await t.staffWith("seb", "printer_fb");
   await t.staffWith("dan", "designer");
   const d = await handDocket(t.manager, [{ userId: t.ids.ira, instruction: "Print 2 banners" }]);
-  await post(`/api/cards/${(await cardOf(d.workOrder, t.ids.ira)).id}/claim`, ira);
   return { wo: d.workOrder, ira, seb, c: await cardOf(d.workOrder, t.ids.ira) };
 }
 
@@ -53,7 +52,7 @@ describe("Now with", () => {
     await post(`/api/virtual-dockets/${wo}/send`, t.manager, { to: [{ teamId: crew, instruction: "Install" }] });
     const list = await nowWith(wo);
     expect(list.cards.map((x) => [x.holder, x.roleId, x.state])).toEqual([
-      ["ira", "printer_fb", "In progress"],
+      ["ira", "printer_fb", "Starting"],
       ["Team A", "installer", "Starting"],
     ]);
     expect(list.cards[0]).toMatchObject({ id: c.id, version: c.version, teamId: null, assigneeIds: [t.ids.ira] });
@@ -67,7 +66,7 @@ describe("Now with", () => {
 });
 
 describe("Reassign", () => {
-  it("hands the card to someone else in the same area: fields kept, claim cleared, Starting for the new owner", async () => {
+  it("hands the card to someone else in the same area: fields kept, Starting for the new owner", async () => {
     const { wo, ira, seb, c } = await started();
     await api(`/api/cards/${c.id}/fields`, { method: "PUT", cookie: ira, json: { fields: { sheetSize: "4x8" }, version: c.version } });
     const before = await card(c.id);
@@ -79,7 +78,6 @@ describe("Reassign", () => {
     expect(after.instruction).toBe("Ira is out today");
     expect(JSON.parse(after.fields_json).sheetSize).toBe("4x8");
     expect(after.version).toBeGreaterThan(before.version);
-    expect((await env.DB.prepare("SELECT claimed_by FROM cards WHERE id = ?").bind(c.id).first())!.claimed_by).toBeNull();
     expect(await myCards(ira)).toHaveLength(0);
     const theirs = await myCards(seb);
     expect(theirs.map((x) => [x.id, x.isNew])).toEqual([[c.id, true]]);
@@ -222,7 +220,7 @@ describe("sheet", () => {
     await move(await card(c.id), "take-back", t.admin);
     await flushCardSheet(env, wo);
     expect(status(wo)).toEqual(["dan, mgr", "Starting, Ready to close"]);
-    expect(lines(wo).slice(3)).toEqual([
+    expect(lines(wo).slice(2)).toEqual([
       "mgr - reassigned to seb (Ira is out)",
       "mgr - sent to dan (New logo)",
       "dan - received from mgr",

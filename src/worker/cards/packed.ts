@@ -6,7 +6,7 @@ type Row = {
   done_at: string | null;
   updated_at: string;
   done_name: string | null;
-  claimed_name: string | null;
+  sent_name: string | null;
 };
 type PhotoRow = { id: number; card_id: number; name: string; link: string };
 
@@ -20,10 +20,10 @@ export const packedThumbUrl = (wo: string, photoId: number) => `/api/virtual-doc
 export async function packedAt(db: D1Database, wo: string): Promise<PackedDTO[]> {
   const { results: cards } = await db
     .prepare(
-      `SELECT c.id, c.fields_json, c.done_at, c.updated_at, d.full_name AS done_name, cl.full_name AS claimed_name
+      `SELECT c.id, c.fields_json, c.done_at, c.updated_at, d.full_name AS done_name, s.full_name AS sent_name
        FROM cards c
        LEFT JOIN users d ON d.id = c.done_by
-       LEFT JOIN users cl ON cl.id = c.claimed_by
+       LEFT JOIN users s ON s.id = json_extract(c.assignee_ids, '$[0]')
        WHERE c.work_order = ? AND c.role_id = 'finishing'`,
     )
     .bind(wo)
@@ -42,7 +42,7 @@ export async function packedAt(db: D1Database, wo: string): Promise<PackedDTO[]>
     out.push({
       cardId: c.id,
       leftAt,
-      by: c.done_name ?? c.claimed_name,
+      by: c.done_name ?? c.sent_name,
       at: c.done_at ?? c.updated_at,
       photos: mine.map((p) => ({ id: p.id, name: p.name, link: p.link, thumbUrl: packedThumbUrl(wo, p.id) })),
     });

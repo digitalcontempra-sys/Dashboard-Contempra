@@ -194,12 +194,12 @@ describe("fieldsSummary", () => {
 });
 
 describe("areaCellText", () => {
-  const base = { returnedReason: null, claimedByName: null, doneByName: null, doneAt: null, fields: {}, roleId: "printer_roll" };
+  const base = { returnedReason: null, holderName: null, doneByName: null, doneAt: null, fields: {}, roleId: "printer_roll" };
   it("covers every state", () => {
     expect(areaCellText(null)).toBe("—");
     expect(areaCellText({ ...base, status: "waiting" })).toBe("Pending");
     expect(areaCellText({ ...base, status: "active" })).toBe("Active · Team");
-    expect(areaCellText({ ...base, status: "active", claimedByName: "Seb Bastian" })).toBe("Active · Seb");
+    expect(areaCellText({ ...base, status: "active", holderName: "Seb Bastian" })).toBe("Active · Seb");
     expect(areaCellText({ ...base, status: "active", returnedReason: "Cut file missing" })).toBe("Returned · Cut file missing");
     expect(
       areaCellText({ ...base, status: "done", doneByName: "Seb Bastian", doneAt: "2026-11-09T20:00:00Z", roleId: "finishing", fields: { packaged: "shipped" } }),

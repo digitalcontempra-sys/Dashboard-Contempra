@@ -2,7 +2,7 @@ import { Hono, type Context } from "hono";
 import { AREA_LABEL } from "../../shared/cards";
 import type { AppEnv } from "../app";
 import { requireAuth, requireLevel } from "../auth/sessions";
-import { assertTaken, canAct } from "../cards/actions";
+import { canAct } from "../cards/actions";
 import { ServiceError } from "../dockets/errors";
 import { eventStmt, type CardRow } from "../cards/service";
 import { flushCardSheet, queueCardSheet } from "../cards/sheetSync";
@@ -106,8 +106,6 @@ cardPhotoRoutes.get("/cards/:id/photos", async (c) => {
 
 cardPhotoRoutes.post("/cards/:id/photos", async (c) => {
   const card = await cardFor(c);
-  // A team card taken by someone else: only they add photos.
-  if (card) await assertTaken(c.env.DB, card, c.get("user"));
   if (!card) {
     const exists = await c.env.DB.prepare("SELECT 1 FROM cards WHERE id = ?").bind(Number(c.req.param("id"))).first();
     return exists ? c.json({ error: "You can't work on this card." }, 403) : c.json({ error: "Card not found" }, 404);

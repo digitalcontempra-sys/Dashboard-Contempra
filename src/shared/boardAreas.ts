@@ -46,9 +46,6 @@ export type AreaSummary = {
   total: number;
   rushToday: number;
   overdue: number;
-  /** Nobody pressed I'm on it yet. */
-  waiting: number;
-  inProgress: number;
   sentBack: number;
   /** The card that arrived first, and how many whole days ago. */
   oldest: { days: number; workOrder: string } | null;
@@ -58,15 +55,13 @@ export type AreaSummary = {
 
 export function summarizeArea(roleId: string, cards: CardDTO[], names: Map<number, string>, now: Date): AreaSummary {
   const today = todayInBusinessTz(now);
-  const s: AreaSummary = { roleId, total: cards.length, rushToday: 0, overdue: 0, waiting: 0, inProgress: 0, sentBack: 0, oldest: null, people: [] };
+  const s: AreaSummary = { roleId, total: cards.length, rushToday: 0, overdue: 0, sentBack: 0, oldest: null, people: [] };
   let oldestAt: string | null = null;
   const people = new Set<string>();
   for (const c of cards) {
     const u = cardUrgency(c, today);
     if (u === "rush_today") s.rushToday++;
     else if (u === "overdue") s.overdue++;
-    if (c.claimedBy) s.inProgress++;
-    else s.waiting++;
     if (c.returned) s.sentBack++;
     if (c.activatedAt && (oldestAt === null || c.activatedAt < oldestAt)) {
       oldestAt = c.activatedAt;
@@ -78,9 +73,8 @@ export function summarizeArea(roleId: string, cards: CardDTO[], names: Map<numbe
   return s;
 }
 
-/** Same rule as column K: whoever took it, else a crew's name, else the people it was sent to. */
+/** Same rule as column K: a crew's name, else the people it was sent to. */
 function holders(c: CardDTO, names: Map<number, string>): string[] {
-  if (c.claimedBy) return [firstName(c.claimedBy.name)];
   if (c.teamName) return [c.teamName];
   return c.assigneeIds.map((id) => firstName(names.get(id))).filter(Boolean);
 }

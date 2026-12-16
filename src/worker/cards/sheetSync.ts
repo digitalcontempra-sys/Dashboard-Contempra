@@ -118,7 +118,6 @@ type SheetCard = {
   returned_reason: string | null;
   done_at: string | null;
   updated_at: string;
-  claimed_name: string | null;
   team_name: string | null;
   done_name: string | null;
   last_actor: string | null;
@@ -133,11 +132,11 @@ async function sheetCards(db: D1Database, wo: string): Promise<SheetCard[]> {
   const { results } = await db
     .prepare(
       `SELECT c.id, c.job_name, c.job_sort, c.step, c.role_id, r.label AS role_label, c.status, c.assignee_ids, c.fields_json,
-         c.returned_reason, c.done_at, c.updated_at, c.stage, c.withdrawn_at, c.waiting_client, uc.full_name AS claimed_name, ud.full_name AS done_name,
+         c.returned_reason, c.done_at, c.updated_at, c.stage, c.withdrawn_at, c.waiting_client, ud.full_name AS done_name,
          tm.name AS team_name,
          (SELECT u.full_name FROM card_events e JOIN users u ON u.id = e.user_id WHERE e.card_id = c.id ORDER BY e.id DESC LIMIT 1) AS last_actor
        FROM cards c JOIN roles r ON r.id = c.role_id
-       LEFT JOIN users uc ON uc.id = c.claimed_by LEFT JOIN users ud ON ud.id = c.done_by LEFT JOIN teams tm ON tm.id = c.team_id
+       LEFT JOIN users ud ON ud.id = c.done_by LEFT JOIN teams tm ON tm.id = c.team_id
        WHERE c.work_order = ? ORDER BY c.job_sort, c.step`,
     )
     .bind(wo)
@@ -159,15 +158,13 @@ async function userNames(db: D1Database, ids: number[]): Promise<Map<number, str
 const assigneeIds = (c: SheetCard) => JSON.parse(c.assignee_ids) as number[];
 
 function assignedText(c: SheetCard, names: Map<number, string>): string {
-  if (c.claimed_name) return c.claimed_name;
   if (c.team_name) return c.team_name;
   const ids = assigneeIds(c);
   return ids.length ? ids.map((id) => names.get(id) ?? "?").join(", ") : "Team";
 }
 
-/** Who has an active card: whoever took it, else its team or assignees, else its area. */
+/** Who has an active card: its team or assignees, else its area. */
 function holderText(c: SheetCard, names: Map<number, string>): string {
-  if (c.claimed_name) return c.claimed_name;
   if (c.team_name) return c.team_name;
   const ids = assigneeIds(c);
   return ids.length ? ids.map((id) => names.get(id) ?? "?").join(", ") : c.role_label;
@@ -177,7 +174,7 @@ function holderText(c: SheetCard, names: Map<number, string>): string {
 function holderStatus(c: SheetCard): string {
   if (c.stage && !c.returned_reason) return STAGE_STATUS[c.stage];
   if (c.waiting_client) return CLIENT_STATUS[c.waiting_client];
-  return c.claimed_name ? "In progress" : c.returned_reason ? "Returned" : "Starting";
+  return c.returned_reason ? "Returned" : "Starting";
 }
 
 export const NEW_ORDER_STATUS = "Waiting for more info";
@@ -365,7 +362,7 @@ export function stageRowCells(
               withdrawn: Boolean(c.withdrawn_at),
               returnedReason: c.returned_reason,
               // A card for named people shows them; a team card says "Team".
-              claimedByName: c.claimed_name ?? (assigneeIds(c).length && !c.team_name ? assignedText(c, names) : null),
+              holderName: assigneeIds(c).length && !c.team_name ? assignedText(c, names) : null,
               teamName: c.team_name,
               doneByName: c.done_name,
               doneAt: c.done_at,

@@ -39,7 +39,7 @@ const teams = [
 
 const nowWith = (): NowWithDTO => ({
   cards: [
-    { id: 5, version: 3, roleId: "printer_fb", holder: "Ira Doe", state: "In progress", teamId: null, assigneeIds: [7] },
+    { id: 5, version: 3, roleId: "printer_fb", holder: "Ira Doe", state: "Starting", teamId: null, assigneeIds: [7] },
     { id: 6, version: 1, roleId: "installer", holder: "Team A", state: "Starting", teamId: 1, assigneeIds: [11] },
   ],
 });
@@ -65,7 +65,7 @@ describe("Now with", () => {
     renderApp("/dockets/91488");
     const list = await panel();
     const rows = list.getAllByRole("listitem");
-    expect(rows.map((r) => r.querySelector("[data-holder]")?.textContent)).toEqual(["Ira Doe · Print FB · In progress", "Team A · Install · Starting"]);
+    expect(rows.map((r) => r.querySelector("[data-holder]")?.textContent)).toEqual(["Ira Doe · Print FB · Starting", "Team A · Install · Starting"]);
     expect(list.getByRole("button", { name: "Reassign Ira Doe" })).toBeInTheDocument();
     expect(list.getByRole("button", { name: "Take back from Team A" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Send to someone else" })).toBeInTheDocument();

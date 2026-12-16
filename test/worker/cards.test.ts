@@ -236,12 +236,19 @@ describe("card actions", () => {
     const other = await staffWith("ira", "designer");
     const d = await createDocket(manager, route("printer_roll"));
     const [c] = await cardsOf(d.workOrder);
-    let res = await post(`/api/cards/${c.id}/claim`, other);
+    const fields = (cookie: string) => api(`/api/cards/${c.id}/fields`, { method: "PUT", cookie, json: { fields: {}, version: c.version } });
+    let res = await fields(other);
     expect(res.status).toBe(403);
     expect(await errorOf(res)).toBe("You can't work on this card.");
-    res = await post(`/api/cards/${c.id}/claim`, manager);
+    res = await fields(manager);
     expect(res.status).toBe(200);
-    expect(((await res.json()) as { claimedBy: { name: string } }).claimedBy.name).toBe("mgr");
+    expect("claimedBy" in ((await res.json()) as object)).toBe(false);
+  });
+
+  it("there is no I'm on it any more", async () => {
+    const d = await createDocket(manager, route("printer_roll"));
+    const [c] = await cardsOf(d.workOrder);
+    expect((await post(`/api/cards/${c.id}/claim`, manager)).status).toBe(404);
   });
 
   it("a card assigned to specific people is closed to the rest of the team", async () => {
@@ -249,8 +256,9 @@ describe("card actions", () => {
     const seb = await staffWith("seb", "printer_roll");
     const d = await createDocket(manager, [{ name: "Whole docket", steps: [step("printer_roll", [ids.erin])] }]);
     const [c] = await cardsOf(d.workOrder);
-    expect((await post(`/api/cards/${c.id}/claim`, seb)).status).toBe(403);
-    expect((await post(`/api/cards/${c.id}/claim`, erin)).status).toBe(200);
+    const fields = (cookie: string) => api(`/api/cards/${c.id}/fields`, { method: "PUT", cookie, json: { fields: {}, version: c.version } });
+    expect((await fields(seb)).status).toBe(403);
+    expect((await fields(erin)).status).toBe(200);
   });
 
   it("Done on the last route card returns the docket to its creator; it does not complete it", async () => {

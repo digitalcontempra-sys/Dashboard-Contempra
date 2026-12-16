@@ -25,9 +25,8 @@ export async function listNowWith(env: Env, user: SessionUser, wo: string): Prom
   const db = env.DB;
   const { results } = await db
     .prepare(
-      `SELECT c.id, c.version, c.role_id, c.assignee_ids, c.team_id, c.returned_reason, c.waiting_client, uc.full_name AS claimed_name,
-         tm.name AS team_name
-       FROM cards c LEFT JOIN users uc ON uc.id = c.claimed_by LEFT JOIN teams tm ON tm.id = c.team_id
+      `SELECT c.id, c.version, c.role_id, c.assignee_ids, c.team_id, c.returned_reason, c.waiting_client, tm.name AS team_name
+       FROM cards c LEFT JOIN teams tm ON tm.id = c.team_id
        WHERE c.work_order = ? AND c.status = 'active' AND c.handoff = 1 AND c.stage IS NULL ORDER BY c.activated_at, c.id`,
     )
     .bind(wo)
@@ -39,7 +38,6 @@ export async function listNowWith(env: Env, user: SessionUser, wo: string): Prom
       team_id: number | null;
       returned_reason: string | null;
       waiting_client: string | null;
-      claimed_name: string | null;
       team_name: string | null;
     }>();
   const ids = [...new Set(results.flatMap((r) => JSON.parse(r.assignee_ids) as number[]))];
@@ -51,8 +49,8 @@ export async function listNowWith(env: Env, user: SessionUser, wo: string): Prom
       version: r.version,
       roleId: r.role_id,
       holder:
-        r.claimed_name ?? r.team_name ?? (assigneeIds.length ? assigneeIds.map((id) => names.get(id) ?? "?").join(", ") : (AREA_LABEL[r.role_id] ?? r.role_id)),
-      state: r.waiting_client ? "Waiting for client" : r.claimed_name ? "In progress" : r.returned_reason ? "Returned" : "Starting",
+        r.team_name ?? (assigneeIds.length ? assigneeIds.map((id) => names.get(id) ?? "?").join(", ") : (AREA_LABEL[r.role_id] ?? r.role_id)),
+      state: r.waiting_client ? "Waiting for client" : r.returned_reason ? "Returned" : "Starting",
       teamId: r.team_id,
       assigneeIds,
     };
@@ -78,9 +76,8 @@ async function loadMovable(db: D1Database, id: number, refuse: string): Promise<
   return card;
 }
 
-/** Who loses the card: whoever started it, else every person it named (a team: its name too). */
+/** Who loses the card: every person it named (a team: its name too). */
 async function holdersOf(db: D1Database, card: CardRow): Promise<{ ids: number[]; team: string | null }> {
-  if (card.claimed_by !== null) return { ids: [card.claimed_by], team: null };
   const team = card.team_id !== null ? await db.prepare("SELECT name FROM teams WHERE id = ?").bind(card.team_id).first<{ name: string }>() : null;
   return { ids: JSON.parse(card.assignee_ids) as number[], team: team?.name ?? null };
 }

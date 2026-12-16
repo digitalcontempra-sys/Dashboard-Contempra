@@ -45,7 +45,7 @@ export const APPROVAL_CARDS_FROM = `cards c WHERE c.status = 'active' AND c.stag
 
 /** Waiting (c): a card of mine that was sent back to me and is still open. */
 export const SENT_BACK_CARDS_FROM = `cards c WHERE c.status = 'active' AND c.returned_reason IS NOT NULL
-  AND (${NAMES_ME} OR c.claimed_by = :me) AND ${LIVE_CARD}`;
+  AND ${NAMES_ME} AND ${LIVE_CARD}`;
 
 /** Work orders of every docket waiting on me. */
 export const WAITING_WORK_ORDERS = `SELECT v.work_order FROM ${STALE_NEW_ORDERS_FROM}

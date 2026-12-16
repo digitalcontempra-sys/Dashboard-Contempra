@@ -140,10 +140,6 @@ describe("STATUS column", () => {
     await flushCardSheet(env, wo);
     expect(ks(wo)).toEqual(["ira", "Starting"]);
 
-    await post(`/api/cards/${(await cardOf(wo, s.ids.ira)).id}/claim`, ira);
-    await flushCardSheet(env, wo);
-    expect(ks(wo)).toEqual(["ira", "In progress"]);
-
     // The proof goes to the client; the docket stays with the designer.
     expect((await move(await cardOf(wo, s.ids.ira), "proof-sent", ira)).status).toBe(200);
     await flushCardSheet(env, wo);
@@ -175,9 +171,8 @@ describe("STATUS column", () => {
       { userId: s.ids.cole, instruction: "Cut" },
       { userId: s.ids.ira, instruction: "Logo" },
     ]);
-    await post(`/api/cards/${(await cardOf(e.workOrder, s.ids.cole)).id}/claim`, cole);
     await flushCardSheet(env, e.workOrder);
-    expect(ks(e.workOrder)).toEqual(["cole, ira", "In progress, Starting"]);
+    expect(ks(e.workOrder)).toEqual(["cole, ira", "Starting, Starting"]);
   });
 
   it("saving and editing a docket keep working after the column is inserted", async () => {

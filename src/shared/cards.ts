@@ -297,7 +297,8 @@ export function areaCellText(
   c: {
     status: CardStatus;
     returnedReason: string | null;
-    claimedByName: string | null;
+    /** The people a card was sent to (a team card has none). */
+    holderName: string | null;
     doneByName: string | null;
     doneAt: string | null;
     fields: CardFields;
@@ -313,7 +314,7 @@ export function areaCellText(
   if (c.status === "waiting") return "Pending";
   if (c.status === "active") {
     if (c.returnedReason) return `Returned · ${c.returnedReason}`;
-    return `Active · ${c.claimedByName ? firstName(c.claimedByName) : (c.teamName ?? "Team")}`;
+    return `Active · ${c.holderName ? firstName(c.holderName) : (c.teamName ?? "Team")}`;
   }
   let s = `✓ ${c.doneByName ? firstName(c.doneByName) : ""}${c.doneAt ? ` ${MD.format(new Date(c.doneAt))}` : ""}`.replace("✓  ", "✓ ");
   if (c.roleId === "finishing" && (c.fields.packaged === "ready" || c.fields.packaged === "shipped")) {

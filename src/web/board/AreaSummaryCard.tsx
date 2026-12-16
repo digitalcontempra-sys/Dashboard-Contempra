@@ -8,7 +8,6 @@ const cards = (n: number) => `${n} ${n === 1 ? "card" : "cards"}`;
 export function AreaSummaryCard({ s, onPick }: { s: AreaSummary; onPick: () => void }) {
   const color = areaColor(s.roleId);
   const label = AREA_LABEL[s.roleId] ?? s.roleId;
-  const progress = [s.waiting ? `${s.waiting} waiting to start` : "", s.inProgress ? `${s.inProgress} in progress` : ""].filter(Boolean);
   return (
     <button
       type="button"
@@ -41,7 +40,6 @@ export function AreaSummaryCard({ s, onPick }: { s: AreaSummary; onPick: () => v
           )}
         </span>
       )}
-      {progress.length > 0 && <span>{progress.join(" · ")}</span>}
       {s.sentBack > 0 && <span className="font-semibold">{`${s.sentBack} sent back`}</span>}
       {s.oldest && <span>{oldestLabel(s.oldest)}</span>}
       {s.people.length > 0 && <span className="line-clamp-2">{peopleLabel(s.people)}</span>}

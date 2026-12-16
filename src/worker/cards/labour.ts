@@ -41,7 +41,7 @@ function writeStmt(db: D1Database, wo: string, v: VirtualLabour, row: LabourRow)
  */
 export async function planLabourFill(
   db: D1Database,
-  card: Pick<CardRow, "work_order" | "stage" | "claimed_by" | "role_id" | "fields_json">,
+  card: Pick<CardRow, "work_order" | "stage" | "assignee_ids" | "team_id" | "role_id" | "fields_json">,
   actorId: number,
   now: Date,
 ): Promise<LabourPlan | null> {
@@ -49,8 +49,9 @@ export async function planLabourFill(
   try {
     const v = await readVirtual(db, card.work_order);
     if (!v) return null;
-    // Whoever pressed I'm on it (on a team card, the member who took it); else whoever moved it.
-    const who = await db.prepare("SELECT full_name FROM users WHERE id = ?").bind(card.claimed_by ?? actorId).first<{ full_name: string }>();
+    // The person the card was sent to; a team card (or an old area card) names whoever moved it.
+    const sentTo = card.team_id === null ? ((JSON.parse(card.assignee_ids) as number[])[0] ?? null) : null;
+    const who = await db.prepare("SELECT full_name FROM users WHERE id = ?").bind(sentTo ?? actorId).first<{ full_name: string }>();
     const row: LabourRow = {
       name: firstName(who?.full_name ?? ""),
       work: labourWork(card.role_id, JSON.parse(card.fields_json) as Record<string, unknown>),

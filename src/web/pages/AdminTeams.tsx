@@ -106,7 +106,7 @@ export function TeamsPanel() {
       <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1">
           <h2 className="font-semibold">Teams</h2>
-          <p className="text-sm text-text-2">Installer crews. Sending a docket to a team gives one card to all its members; the first to press I'm on it takes it.</p>
+          <p className="text-sm text-text-2">Installer crews. Sending a docket to a team gives one card to all its members; the first to move it takes it.</p>
         </div>
         {!editing && (
           <button className="btn-ghost" onClick={() => setEditing({ name: "", memberIds: [] })}>

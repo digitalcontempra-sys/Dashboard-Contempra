@@ -54,7 +54,7 @@ export async function toCardDTOs(db: D1Database, userId: number, rows: CardRow[]
     const key = `${sib.work_order}|${sib.job_sort}`;
     jobs.set(key, [...(jobs.get(key) ?? []), sib]);
   }
-  const userIds = [...new Set(rows.flatMap((r) => [r.claimed_by, r.returned_by, r.from_user_id]).filter((x): x is number => x !== null))];
+  const userIds = [...new Set(rows.flatMap((r) => [r.returned_by, r.from_user_id]).filter((x): x is number => x !== null))];
   const names = new Map<number, string>();
   if (userIds.length) {
     const { results } = await db
@@ -96,7 +96,6 @@ export async function toCardDTOs(db: D1Database, userId: number, rows: CardRow[]
       assigneeIds: assignees,
       team: assignees.length === 0,
       teamName: r.team_id !== null ? (teams.get(r.team_id) ?? null) : null,
-      claimedBy: r.claimed_by ? { id: r.claimed_by, name: names.get(r.claimed_by) ?? "Someone" } : null,
       fields: JSON.parse(r.fields_json) as CardFields,
       returned: r.returned_reason ? { reason: r.returned_reason, by: names.get(r.returned_by ?? -1) ?? "Someone" } : null,
       version: r.version,

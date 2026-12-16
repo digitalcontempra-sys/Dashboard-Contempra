@@ -35,7 +35,6 @@ function matches(c: CardDTO, query: string, names: Map<number, string>): boolean
     c.header.project,
     c.header.address,
     c.header.accountManager,
-    c.claimedBy?.name,
     c.from?.name,
     c.teamName,
     ...c.assigneeIds.map((id) => names.get(id)),

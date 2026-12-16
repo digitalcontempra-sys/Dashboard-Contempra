@@ -26,14 +26,12 @@ describe("Card history", () => {
     await setDesignFields(wo, DESIGN_READY);
     await move(await cardOf(wo, s.ids.ira), "continue", ira, { to: [{ userId: s.ids.erin, instruction: "Laminate" }] });
     const lam = await cardOf(wo, s.ids.erin);
-    await move(lam, "claim", erin);
 
     const h = await history(lam.id, erin);
     expect(h.map((e) => `${e.area} · ${e.user} · ${e.detail}${e.thisCard ? " ·*" : ""}`)).toEqual([
       "Design · mgr · Arrived",
       "Design · ira · Continue → erin",
       "Laminate · ira · Arrived ·*",
-      "Laminate · erin · I'm on it ·*",
     ]);
     expect(h.every((e) => e.action !== "field")).toBe(true);
     expect(typeof h[0].at).toBe("string");

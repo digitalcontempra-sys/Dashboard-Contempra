@@ -57,8 +57,9 @@ describe("current area on the Main Dashboard", () => {
     const team = await newDocket(s.manager, route("colex"));
     expect((await list()).find((x) => x.workOrder === team.workOrder)!.holders).toEqual([{ roleId: "colex", names: [] }]);
     const [c] = await cardsOf(team.workOrder);
+    // An old I'm on it (claimed_by) is ignored: the card is still the area's.
     await env.DB.prepare("UPDATE cards SET claimed_by = ? WHERE id = ?").bind(s.ids.gary, c.id).run();
-    expect((await list()).find((x) => x.workOrder === team.workOrder)!.holders).toEqual([{ roleId: "colex", names: ["gary"] }]);
+    expect((await list()).find((x) => x.workOrder === team.workOrder)!.holders).toEqual([{ roleId: "colex", names: [] }]);
     // The docket detail says it too.
     const detail = (await (await api(`/api/dockets/${d.workOrder}`, { cookie: s.manager })).json()) as DocketDetail;
     expect(detail.holders).toEqual([

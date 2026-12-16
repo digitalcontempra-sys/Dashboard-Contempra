@@ -17,7 +17,6 @@ import { FileName } from "./FileName";
 import { emptyRow, HandoffPicker, rowsComplete, toTargets, type HandoffRow } from "./HandoffPicker";
 
 const SAVE_DELAY_MS = 1000;
-const firstName = (n: string) => n.trim().split(/\s+/)[0] ?? n;
 
 /** The full production card: header, role fields, and Continue / Send back. */
 export function CardView({ card: initial, onClose }: { card: CardDTO; onClose: () => void }) {
@@ -135,19 +134,6 @@ export function CardView({ card: initial, onClose }: { card: CardDTO; onClose: (
     }
   }
 
-  async function claim() {
-    setBusy(true);
-    try {
-      const dto = await api<CardDTO>(`/api/cards/${card.id}/claim`, { method: "POST" });
-      setCard(dto);
-      refresh();
-    } catch (e) {
-      fail(e);
-    } finally {
-      setBusy(false);
-    }
-  }
-
   function openSendBack(toDesign: boolean) {
     const design = card.earlier.find((e) => e.roleId === "designer") ?? card.earlier[0];
     const reason = toDesign
@@ -158,9 +144,6 @@ export function CardView({ card: initial, onClose }: { card: CardDTO; onClose: (
     setBack({ open: true, step: toDesign ? (design?.step ?? null) : null, reason });
   }
 
-  const claimedByOther = card.claimedBy && card.claimedBy.id !== user?.id;
-  // A team card belongs to whoever started it first; the other members only see it.
-  const takenByOther = Boolean(card.teamName && claimedByOther && user?.accessLevel === "staff");
   // A hand-off card goes back to whoever handed it over; an old route card to an earlier area.
   const routeBack = !card.handoff && card.earlier.length > 0;
   const canSendBack = active && (routeBack || (card.handoff && card.from !== null));
@@ -236,12 +219,6 @@ export function CardView({ card: initial, onClose }: { card: CardDTO; onClose: (
             Returned by {card.returned.by} · {card.returned.reason}
           </p>
         )}
-        {claimedByOther && (
-          <p className="mx-5 mb-2 text-sm font-medium text-text-2 sm:mx-7">
-            {firstName(card.claimedBy!.name)} {takenByOther ? "is on it" : "is working on it"}
-          </p>
-        )}
-        {card.claimedBy && !claimedByOther && <p className="mx-5 mb-2 text-sm font-medium text-ok sm:mx-7">You're on it</p>}
 
         <div className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-5 pb-4 sm:px-7">
           {(CARD_FIELDS[card.roleId] ?? []).length > 0 && (
@@ -249,7 +226,7 @@ export function CardView({ card: initial, onClose }: { card: CardDTO; onClose: (
               roleId={card.roleId}
               values={fields}
               onChange={change}
-              disabled={!active || busy || takenByOther}
+              disabled={!active || busy}
               placeholders={{ address: card.header.address ?? "" }}
               cardId={card.id}
             />
@@ -345,17 +322,12 @@ export function CardView({ card: initial, onClose }: { card: CardDTO; onClose: (
           <CardHistory cardId={card.id} />
         </div>
 
-        {active && !takenByOther && (
+        {active && (
           <footer className="border-t border-border px-5 py-4 sm:px-7">
             <div className="flex flex-wrap items-center gap-2">
               {canSendBack && !back.open && (
                 <button type="button" className="btn-ghost" disabled={busy} onClick={() => openSendBack(false)}>
                   ← Send back
-                </button>
-              )}
-              {(!card.claimedBy || claimedByOther) && (
-                <button type="button" className="btn-ghost" disabled={busy} onClick={() => void claim()}>
-                  I'm on it
                 </button>
               )}
               {card.waitingClient && (

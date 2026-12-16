@@ -55,10 +55,10 @@ describe("summarizeArea", () => {
 
   it("counts each part of the area", () => {
     const cards = [
-      card(1, { bucket: "rush_today", dueIso: TODAY }, { claimedBy: { id: 5, name: "Mike Stone" }, activatedAt: "2026-11-29T12:00:00Z" }),
+      card(1, { bucket: "rush_today", dueIso: TODAY }, { assigneeIds: [5], activatedAt: "2026-11-29T12:00:00Z" }),
       card(2, { bucket: "rush_today", dueIso: null }, { assigneeIds: [6], activatedAt: "2026-11-27T12:00:00Z", workOrder: "9123" }),
       card(3, { bucket: "rush_today", dueIso: "2026-11-25" }, { assigneeIds: [5], returned: { reason: "Wrong size", by: "Ira" }, activatedAt: "2026-11-30T12:00:00Z" }),
-      card(4, { bucket: "upcoming", dueIso: "2026-12-12" }, { claimedBy: { id: 6, name: "Ira Bell" }, activatedAt: "2026-11-30T15:00:00Z" }),
+      card(4, { bucket: "upcoming", dueIso: "2026-12-12" }, { assigneeIds: [6], activatedAt: "2026-11-30T15:00:00Z" }),
       card(5, { bucket: "no_due_date", dueIso: null }, { assigneeIds: [], activatedAt: null }),
     ];
     expect(summarizeArea("printer_fb", cards, names, NOW)).toEqual({
@@ -66,8 +66,6 @@ describe("summarizeArea", () => {
       total: 5,
       rushToday: 2,
       overdue: 1,
-      waiting: 3,
-      inProgress: 2,
       sentBack: 1,
       oldest: { days: 3, workOrder: "9123" },
       people: ["Mike", "Ira"],
@@ -80,18 +78,16 @@ describe("summarizeArea", () => {
       total: 0,
       rushToday: 0,
       overdue: 0,
-      waiting: 0,
-      inProgress: 0,
       sentBack: 0,
       oldest: null,
       people: [],
     });
   });
 
-  it("names whoever took the card, else its people, else the team", () => {
+  it("names the team, else the card's people", () => {
     const cards = [
       card(1, {}, { teamName: "Team B", assigneeIds: [5, 6] }),
-      card(2, {}, { teamName: "Team B", assigneeIds: [5, 6], claimedBy: { id: 7, name: "Ana Ruiz" } }),
+      card(2, {}, { assigneeIds: [7] }),
       card(3, {}, { assigneeIds: [99, 6] }),
     ];
     expect(summarizeArea("installer", cards, names, NOW).people).toEqual(["Team B", "Ana", "Ira"]);
