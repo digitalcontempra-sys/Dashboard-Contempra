@@ -3,6 +3,7 @@ import { repeatLabel, type Repeat } from "../../shared/scheduledTasks";
 import { TASK_NOTE_MAX, taskBucket, type TaskDue, type TaskDueKind } from "../../shared/taskCards";
 import { todayInBusinessTz } from "../../shared/rules";
 import { orderNotes } from "../../shared/stickyNotes";
+import { firstName } from "../../shared/labour";
 import type { TaskCardDTO, TaskHistoryPage } from "../../shared/types";
 import type { AppEnv } from "../app";
 import { requireAuth } from "../auth/sessions";
@@ -77,6 +78,28 @@ async function queueNotes(c: Context<AppEnv>, wo: string | null): Promise<void> 
   c.executionCtx.waitUntil(flushCardSheet(c.env, wo));
 }
 
+const NOTICE_NOTE_MAX = 140;
+const MAX_RECIPIENTS = 20;
+
+/**
+ * A docket note was created or edited: a notice (My Cards banner, badge, chime) for everyone involved in the
+ * docket except its author: whoever has or had a card on it, its creator and its Account Manager (J's code owner).
+ */
+async function noticeNote(c: Context<AppEnv>, wo: string | null, verb: "New note from" | "Note edited by", note: string): Promise<void> {
+  if (!wo) return;
+  const me = c.get("user");
+  const short = note.length > NOTICE_NOTE_MAX ? `${note.slice(0, NOTICE_NOTE_MAX - 1)}…` : note;
+  await c.env.DB.prepare(
+    `INSERT INTO card_notices (user_id, work_order, text, at)
+     SELECT u.id, ?1, ?2, ?3 FROM users u WHERE u.active = 1 AND u.id <> ?4 AND u.id IN (
+       SELECT j.value FROM cards k CROSS JOIN json_each(k.assignee_ids) j WHERE k.work_order = ?1
+       UNION SELECT created_by FROM virtual_dockets WHERE work_order = ?1
+       UNION SELECT uc.user_id FROM dockets d JOIN user_codes uc ON uc.code = d.account_manager WHERE d.work_order = ?1)`,
+  )
+    .bind(wo, `#${wo} · ${verb} ${firstName(me.fullName)}: ${short}`, new Date().toISOString(), me.id)
+    .run();
+}
+
 /** Text and due date of a new or edited Task Card, or the 400 message. */
 function readNote(note: unknown, kindIn: unknown, dateIn: unknown): { note: string; kind: TaskDueKind; date: string | null } | string {
   const text = typeof note === "string" ? note.trim() : "";
@@ -89,35 +112,49 @@ function readNote(note: unknown, kindIn: unknown, dateIn: unknown): { note: stri
 taskCardRoutes.post("/task-cards", async (c) => {
   const me = c.get("user");
   const b = await c.req
-    .json<{ toUserId?: unknown; note?: unknown; due?: { kind?: unknown; date?: unknown }; workOrder?: unknown }>()
+    .json<{ toUserId?: unknown; toUserIds?: unknown; note?: unknown; due?: { kind?: unknown; date?: unknown }; workOrder?: unknown }>()
     .catch(() => ({}) as Record<string, never>);
   const input = readNote(b.note, b.due?.kind, b.due?.date);
   if (typeof input === "string") return bad(c, input);
-  const to = Number.isInteger(b.toUserId)
-    ? await c.env.DB.prepare("SELECT id FROM users WHERE id = ? AND active = 1").bind(b.toUserId).first<{ id: number }>()
-    : null;
-  if (!to) return bad(c, "Choose someone to send it to.");
+  // `toUserIds`: one copy per person (answers a list); `toUserId`: one card (answers that card).
+  const many = b.toUserIds !== undefined;
+  const ids = many ? (Array.isArray(b.toUserIds) ? b.toUserIds : []) : [b.toUserId];
+  if (ids.length === 0 || ids.length > MAX_RECIPIENTS || new Set(ids).size !== ids.length || !ids.every((x) => Number.isInteger(x))) {
+    return bad(c, "Choose someone to send it to.");
+  }
+  const found = await c.env.DB.prepare("SELECT count(*) AS n FROM json_each(?) j CROSS JOIN users u ON u.id = j.value WHERE u.active = 1")
+    .bind(JSON.stringify(ids))
+    .first<{ n: number }>();
+  if (found?.n !== ids.length) return bad(c, "Choose someone to send it to.");
+  const toIds = ids as number[];
   // A note pinned to a docket: only to self, only for people who see the Main Dashboard.
   if (b.workOrder !== undefined && b.workOrder !== null && (typeof b.workOrder !== "string" || !b.workOrder.trim())) {
     return bad(c, "Invalid work order.");
   }
   const workOrder = typeof b.workOrder === "string" ? b.workOrder.trim() : null;
   if (workOrder) {
-    if (to.id !== me.id) return bad(c, "A docket note is a note to self.");
+    if (toIds.length !== 1 || toIds[0] !== me.id) return bad(c, "A docket note is a note to self.");
     if (!isManager(me)) return c.json({ error: "Only managers can add notes to a docket." }, 403);
     const exists = await c.env.DB.prepare("SELECT 1 FROM dockets WHERE work_order = ?").bind(workOrder).first();
     if (!exists) return c.json({ error: "Work order not found" }, 404);
   }
   const now = new Date().toISOString();
   // A note to self is seen from the start: no NEW tag, no badge, no chime.
-  const row = await c.env.DB.prepare(
+  const insert = c.env.DB.prepare(
     `INSERT INTO task_cards (from_user, to_user, note, due_kind, due_date, created_at, seen_at, work_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-  )
-    .bind(me.id, to.id, input.note, input.kind, input.date, now, to.id === me.id ? now : null, workOrder)
-    .first<{ id: number }>();
+  );
+  const out = await c.env.DB.batch(
+    toIds.map((to) => insert.bind(me.id, to, input.note, input.kind, input.date, now, to === me.id ? now : null, workOrder)),
+  );
+  const newIds = out.map((r) => (r.results[0] as { id: number }).id);
   await queueNotes(c, workOrder);
-  const full = await c.env.DB.prepare(`${SELECT} WHERE t.id = ?`).bind(row!.id).first<Row>();
-  return c.json(toDto(full!, me, todayInBusinessTz(new Date())));
+  await noticeNote(c, workOrder, "New note from", input.note);
+  const { results } = await c.env.DB.prepare(`${SELECT} WHERE t.id IN (SELECT value FROM json_each(?)) ORDER BY t.id`)
+    .bind(JSON.stringify(newIds))
+    .all<Row>();
+  const today = todayInBusinessTz(new Date());
+  const dtos = results.map((r) => toDto(r, me, today));
+  return c.json(many ? dtos : dtos[0]);
 });
 
 taskCardRoutes.get("/task-cards", async (c) => {
@@ -245,6 +282,7 @@ taskCardRoutes.put("/task-cards/:id", async (c) => {
     .run();
   if (r.meta.changes === 0) return c.json({ error: "Only open tasks can be edited." }, 409);
   await queueNotes(c, t.work_order);
+  await noticeNote(c, t.work_order, "Note edited by", input.note);
   const me = c.get("user");
   const full = await c.env.DB.prepare(`${SELECT} WHERE t.id = ?`).bind(t.id).first<Row>();
   return c.json(toDto(full!, me, todayInBusinessTz(new Date())));

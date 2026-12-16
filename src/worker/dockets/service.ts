@@ -471,7 +471,11 @@ export async function purgeTrash(env: Env, now = new Date()): Promise<number> {
   for (const r of results) {
     if (r.pdf_key) await env.DOCKETS_BUCKET.delete(r.pdf_key);
     if (r.drive_file_id) await getGateways(env).drive.trash(r.drive_file_id).catch(() => undefined);
-    await env.DB.prepare("DELETE FROM virtual_dockets WHERE work_order = ?").bind(r.work_order).run();
+    // card_notices has no foreign key to the docket (migration 0027): its notices go by hand.
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM card_notices WHERE work_order = ?").bind(r.work_order),
+      env.DB.prepare("DELETE FROM virtual_dockets WHERE work_order = ?").bind(r.work_order),
+    ]);
   }
   return results.length;
 }
