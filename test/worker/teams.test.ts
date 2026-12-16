@@ -70,6 +70,12 @@ describe("sending a docket to a team", () => {
     }
   });
 
+  it("the Main Dashboard says the team has it, like column K", async () => {
+    const d = await handDocket(s.manager, toTeam() as never);
+    const items = ((await (await api("/api/dockets?view=active", { cookie: s.manager })).json()) as { items: { workOrder: string; holders: unknown }[] }).items;
+    expect(items.find((x) => x.workOrder === d.workOrder)!.holders).toEqual([{ roleId: "installer", names: ["Team B"] }]);
+  });
+
   it("any member can work on it; the first to move it takes it", async () => {
     const d = await handDocket(s.manager, toTeam() as never);
     const c = await cardOf(d.workOrder, s.ids.gary);

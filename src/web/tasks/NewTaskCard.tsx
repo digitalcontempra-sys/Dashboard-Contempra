@@ -110,7 +110,8 @@ export function NewTaskCardDialog({
   const noteRef = useRef<HTMLTextAreaElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
   const [note, setNote] = useState(edit?.note ?? "");
-  const [kind, setKind] = useState<TaskDueKind>(edit?.due.kind ?? "priority");
+  // An old "No date" task opens as Priority: the form no longer offers No date.
+  const [kind, setKind] = useState<TaskDueKind>(!edit || edit.due.kind === "none" ? "priority" : edit.due.kind);
   const [date, setDate] = useState(edit?.due.date ?? "");
   const title = schedule ? "Edit Scheduled Task" : edit ? "Edit Task Card" : "New Task Card";
   const [error, setError] = useState<string | null>(null);

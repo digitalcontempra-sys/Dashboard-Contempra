@@ -39,7 +39,7 @@ Cuatro niveles: **Low Priority**, **Priority**, **Rush**, **Today** (Today = se 
 
 - "When" en New Task Card: `Low Priority` / `Priority` / `Rush` / `Today` / `Date` (se quita `No date`; **por defecto Priority**).
 - Grupos en My Cards: Rush y Today en Rush / Today (como hoy); Priority y Low Priority como Upcoming, Priority primero.
-- Las tarjetas viejas con "No date" siguen funcionando y se muestran como hoy. Al editarlas, el formulario ofrece las opciones nuevas.
+- Las tarjetas viejas con "No date" siguen funcionando y se muestran como hoy. Al editarlas, el formulario abre con Priority marcado (ya no hay No date).
 - Tareas programadas: sin cambio (siempre llevan su fecha).
 
 ## 3. Fuera de alcance

@@ -23,7 +23,7 @@ export async function packedAt(db: D1Database, wo: string): Promise<PackedDTO[]>
       `SELECT c.id, c.fields_json, c.done_at, c.updated_at, d.full_name AS done_name, s.full_name AS sent_name
        FROM cards c
        LEFT JOIN users d ON d.id = c.done_by
-       LEFT JOIN users s ON s.id = json_extract(c.assignee_ids, '$[0]')
+       LEFT JOIN users s ON c.team_id IS NULL AND s.id = json_extract(c.assignee_ids, '$[0]')
        WHERE c.work_order = ? AND c.role_id = 'finishing'`,
     )
     .bind(wo)

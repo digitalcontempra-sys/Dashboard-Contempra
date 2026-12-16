@@ -41,10 +41,10 @@ export type RequiredText = "Low Priority" | "Priority" | "Rush";
 export type ServiceKind = "INSTALLATION" | "DELIVERY" | "SERVICE" | "PICKUP";
 export const REQUIRED_TEXTS: RequiredText[] = ["Low Priority", "Priority", "Rush"];
 
-/** The priority a stored text means: an old RUSH / ASAP / NOW is Rush. */
-export function requiredText(text: string): RequiredText {
+/** The priority a stored text means (an old RUSH / ASAP / NOW is Rush); null for anything else. */
+export function requiredText(text: string): RequiredText | null {
   const level = dueLevel(text);
-  return level === DUE_LOW ? "Low Priority" : level === DUE_PRIORITY ? "Priority" : "Rush";
+  return level === DUE_LOW ? "Low Priority" : level === DUE_PRIORITY ? "Priority" : level === DUE_NONE ? null : "Rush";
 }
 export const SERVICE_KINDS: ServiceKind[] = ["INSTALLATION", "DELIVERY", "SERVICE", "PICKUP"];
 export const LABOUR_ROWS = 8;
@@ -162,7 +162,7 @@ export function isoToSerial(iso: string): number {
 export function toSheetCells(f: DocketForm, wo: string, mode: "create" | "edit"): Partial<Record<SheetColumn, string | number | boolean>> {
   const cells: Partial<Record<SheetColumn, string | number | boolean>> = {
     A: f.date ? isoToSerial(f.date) : "",
-    B: f.required.kind === "date" ? isoToSerial(f.required.date) : f.required.kind === "text" ? requiredText(f.required.text) : "",
+    B: f.required.kind === "date" ? isoToSerial(f.required.date) : f.required.kind === "text" ? (requiredText(f.required.text) ?? "") : "",
     G: f.forName.trim(),
     H: summarizeBody(f.body),
     I: f.address.trim(),
@@ -223,7 +223,7 @@ export function formFromDocket(d: DocketDetail): DocketForm {
     required: d.dueIso
       ? { kind: "date", date: d.dueIso }
       : level !== DUE_NONE
-        ? { kind: "text", text: requiredText(d.dueRaw!) }
+        ? { kind: "text", text: requiredText(d.dueRaw!)! }
         : { kind: "none" },
     forName: d.customer ?? "",
     address: d.address ?? "",

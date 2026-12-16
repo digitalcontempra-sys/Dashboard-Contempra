@@ -66,7 +66,7 @@ const WO_DESC = "CAST(work_order AS INTEGER) DESC";
 const NEWEST_FIRST = `ORDER BY date_iso DESC, ${WO_DESC}`;
 const SECTION_ORDER: Record<DashSection | "all", string> = {
   all: NEWEST_FIRST,
-  rush_today: `ORDER BY due_rush DESC, due_iso ASC, ${WO_DESC}`,
+  rush_today: `ORDER BY (due_rush = 1) DESC, due_iso ASC, ${WO_DESC}`,
   // Dates first (soonest first), then Priority (due_rush 2), then Low Priority (3), each newest first.
   upcoming: `ORDER BY due_iso IS NULL, due_iso ASC, due_rush ASC, date_iso DESC, ${WO_DESC}`,
   new_orders: NEWEST_FIRST,
@@ -87,11 +87,12 @@ const VENDOR_PICKUP_SQL = `EXISTS (SELECT 1 FROM cards c WHERE c.work_order = do
 /** Areas (role ids) with an active card, comma-separated. */
 const AREAS_SQL = `(SELECT group_concat(DISTINCT c.role_id) FROM cards c WHERE c.work_order = dockets.work_order AND c.status = 'active')`;
 /**
- * Who has the docket now: per active card, the people it was sent to
- * (a team card without people gives the area alone). role<US>name rows joined by <RS>.
+ * Who has the docket now: per active card, its team, else the people it was sent to
+ * (an area card without people gives the area alone). role<US>name rows joined by <RS>.
  */
-const HOLDERS_SQL = `(SELECT group_concat(c.role_id || char(31) || coalesce(u.full_name, ''), char(30))
-  FROM cards c LEFT JOIN users u ON u.id IN (SELECT value FROM json_each(c.assignee_ids))
+const HOLDERS_SQL = `(SELECT group_concat(c.role_id || char(31) || coalesce(tm.name, u.full_name, ''), char(30))
+  FROM cards c LEFT JOIN teams tm ON tm.id = c.team_id
+    LEFT JOIN users u ON c.team_id IS NULL AND u.id IN (SELECT value FROM json_each(c.assignee_ids))
   WHERE c.work_order = dockets.work_order AND c.status = 'active')`;
 /** Every card of the docket is done (and it has at least one). */
 const PRODUCTION_DONE_SQL = `(EXISTS (SELECT 1 FROM cards c WHERE c.work_order = dockets.work_order)

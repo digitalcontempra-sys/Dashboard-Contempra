@@ -96,6 +96,8 @@ describe("toSheetCells", () => {
     expect(toSheetCells(f, "91488", "create").B).toBe("Priority");
     f.required = { kind: "text", text: "ASAP" as never };
     expect(toSheetCells(f, "91488", "create").B).toBe("Rush");
+    f.required = { kind: "text", text: "" as never };
+    expect(toSheetCells(f, "91488", "create").B).toBe("");
   });
   it("writes a required date as a serial", () => {
     const f = base();

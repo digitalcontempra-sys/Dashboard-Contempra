@@ -38,7 +38,7 @@ export function DocketPdf({ form, workOrder, showPrices }: { form: DocketForm; w
   const t = computeTotals(form);
   const m = (n: number) => (showPrices ? money.format(n) : "");
   const required =
-    form.required.kind === "date" ? form.required.date : form.required.kind === "text" ? requiredText(form.required.text) : "";
+    form.required.kind === "date" ? form.required.date : form.required.kind === "text" ? (requiredText(form.required.text) ?? "") : "";
 
   return (
     <Document title={`Docket ${workOrder} - ${form.forName}`} author="Contempra Signs" creator="Contempra Dashboard">
