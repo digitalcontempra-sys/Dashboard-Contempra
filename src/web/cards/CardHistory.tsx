@@ -12,7 +12,7 @@ export function CardHistory({ cardId }: { cardId: number }) {
       <button
         type="button"
         aria-expanded={open}
-        aria-controls={`card-history-${cardId}`}
+        aria-controls={open ? `card-history-${cardId}` : undefined}
         className="flex min-h-11 w-full items-center justify-between gap-2 text-left text-sm font-semibold text-text-2 transition hover:text-text"
         onClick={() => setOpen((o) => !o)}
       >
