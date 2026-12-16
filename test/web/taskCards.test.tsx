@@ -72,6 +72,28 @@ describe("New Task Card", () => {
     expect(await screen.findByText("Task sent to Erin")).toBeInTheDocument();
   });
 
+  it("goes to several people at once: one copy each", async () => {
+    const { calls } = app({ "POST /api/task-cards": () => [task({ id: 4 }), task({ id: 5 })] });
+    renderApp("/my-cards");
+    await userEvent.click(await screen.findByRole("button", { name: "New Task Card" }));
+    const dialog = screen.getByRole("dialog", { name: "New Task Card" });
+    await userEvent.click(within(dialog).getByRole("option", { name: "Erin Lee" }));
+    await userEvent.click(within(dialog).getByRole("option", { name: `Me (${staffUser.fullName})` }));
+    const chips = within(dialog).getByRole("list", { name: "Recipients" });
+    expect(within(chips).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Erin Lee", `Me (${staffUser.fullName})`]);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Remove Erin Lee" }));
+    await userEvent.click(within(dialog).getByRole("option", { name: "Erin Lee" }));
+    await userEvent.type(within(dialog).getByLabelText("Note"), "Team meeting at 3");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.url.pathname === "/api/task-cards")).toBe(true));
+    expect(calls.find((c) => c.method === "POST" && c.url.pathname === "/api/task-cards")!.body).toEqual({
+      toUserIds: [staffUser.id, 5],
+      note: "Team meeting at 3",
+      due: { kind: "none" },
+    });
+    expect(await screen.findByText("Task sent to 2 people")).toBeInTheDocument();
+  });
+
   it("I can write a note to myself: Me comes first, the button says Save", async () => {
     const { calls } = app({ "POST /api/task-cards": () => task({ id: 4, from: { id: staffUser.id, name: staffUser.fullName } }) });
     renderApp("/my-cards");

@@ -46,9 +46,9 @@ export function NewTaskCardButton({ className = "btn-ghost" }: { className?: str
       {open && (
         <NewTaskCardDialog
           onClose={() => setOpen(false)}
-          onSent={(name, self) => {
+          onSent={(name, self, count = 1) => {
             setOpen(false);
-            setNotice(name === "" ? "Task scheduled" : self ? "Note saved" : `Task sent to ${firstName(name)}`);
+            setNotice(name === "" ? "Task scheduled" : self ? "Note saved" : count > 1 ? `Task sent to ${count} people` : `Task sent to ${firstName(name)}`);
           }}
         />
       )}
@@ -60,7 +60,8 @@ export function NewTaskCardButton({ className = "btn-ghost" }: { className?: str
  * The New Task Card form. With `workOrder` it is a note to self pinned to that docket:
  * To is fixed to Me and the docket is linked. With `edit` it changes an open Task Card I created
  * (text and due date only; To and the docket stay). A new card can repeat (Repeat ≠ Never): it is then
- * saved as a schedule for one or more people; `schedule` edits one. `onSent` gets "" for a schedule.
+ * saved as a schedule for one or more people; `schedule` edits one. A new card can go to several people
+ * (one copy each). `onSent` gets "" for a schedule, and how many cards were sent.
  */
 export function NewTaskCardDialog({
   onClose,
@@ -70,7 +71,7 @@ export function NewTaskCardDialog({
   schedule,
 }: {
   onClose: () => void;
-  onSent: (name: string, self: boolean) => void;
+  onSent: (name: string, self: boolean, count?: number) => void;
   workOrder?: string;
   edit?: TaskCardDTO;
   schedule?: ScheduledTaskDTO;
@@ -100,6 +101,8 @@ export function NewTaskCardDialog({
   );
   const to = toList[0] ?? null;
   const setTo = (p: AssigneeDTO | null) => setToList(p ? [p] : []);
+  // A new card or a schedule takes several people (chips); a docket note or a Task Card edit has one.
+  const chips = repeats || !fixed;
   const [startsOn, setStartsOn] = useState(schedule?.startsOn ?? todayInBusinessTz(new Date()));
   const [endsOn, setEndsOn] = useState(schedule?.endsOn ?? "");
   const [time, setTime] = useState(schedule?.time ?? DEFAULT_TIME);
@@ -130,19 +133,17 @@ export function NewTaskCardDialog({
   const chosen = new Set(toList.map((p) => p.id));
   const matches = (people.data ?? []).filter((p) => p.id !== user?.id && !chosen.has(p.id) && (!q || p.fullName.toLowerCase().includes(q)));
   const options = showMe && !chosen.has(meOption.id) ? [meOption, ...matches] : matches;
-  const self = !repeats && to !== null && to.id === user?.id;
+  const self = !repeats && toList.length === 1 && to !== null && to.id === user?.id;
   const ready = toList.length > 0 && note.trim().length > 0 && (repeats ? startsOn !== "" && time !== "" : kind !== "date" || date !== "");
   const nameOf = (p: AssigneeDTO) => (p.id === user?.id ? `Me (${p.fullName})` : p.fullName);
   const pick = (p: AssigneeDTO) => {
-    if (repeats) {
+    if (chips) {
       setToList((l) => [...l, p]);
       setQuery("");
     } else setTo(p);
   };
   const chooseRepeat = (r: Repeat | "never") => {
     setRepeat(r);
-    // A plain Task Card goes to one person.
-    if (r === "never") setToList((l) => l.slice(0, 1));
   };
 
   async function send() {
@@ -162,7 +163,12 @@ export function NewTaskCardDialog({
       } else {
         await api("/api/task-cards", {
           method: "POST",
-          json: { toUserId: to.id, note: note.trim(), due: kind === "date" ? { kind, date } : { kind }, ...(workOrder ? { workOrder } : {}) },
+          json: {
+            ...(toList.length > 1 ? { toUserIds: toList.map((p) => p.id) } : { toUserId: to.id }),
+            note: note.trim(),
+            due: kind === "date" ? { kind, date } : { kind },
+            ...(workOrder ? { workOrder } : {}),
+          },
         });
       }
       void qc.invalidateQueries({ queryKey: ["tasks"] });
@@ -170,7 +176,7 @@ export function NewTaskCardDialog({
         void qc.invalidateQueries({ queryKey: ["dockets"] });
         void qc.invalidateQueries({ queryKey: ["docket", workOrder] });
       }
-      onSent(to.fullName, self);
+      onSent(to.fullName, self, edit ? 1 : toList.length);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -193,7 +199,7 @@ export function NewTaskCardDialog({
         <label htmlFor="task-to" className="mb-1 block text-[13px] font-medium text-text-2">
           To
         </label>
-        {repeats && toList.length > 0 && (
+        {chips && toList.length > 0 && (
           <ul aria-label="Recipients" className="mb-2 flex flex-wrap gap-1.5">
             {toList.map((p) => (
               <li key={p.id} className="flex min-h-9 items-center gap-1 rounded-full bg-surface-2 pl-3 text-sm font-semibold">
@@ -210,7 +216,7 @@ export function NewTaskCardDialog({
             ))}
           </ul>
         )}
-        {to && !repeats ? (
+        {to && !chips ? (
           <div className="flex min-h-11 items-center justify-between rounded-[var(--radius-control)] bg-surface-2 px-3">
             <span className="font-semibold">{self ? `Me (${to.fullName})` : to.fullName}</span>
             {!fixed && (

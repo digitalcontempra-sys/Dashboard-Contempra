@@ -59,6 +59,8 @@ A production dashboard for **Contempra Signs** (a sign shop in Winnipeg). It sit
 - **Production Board** (managers; spec `2026-11-30-production-board-areas-design.md`): no side scroll. Header = Clock, filters (Area, Person, Search, bucket chips) and the `AreaMenu` in select mode (All areas, every area, General; folded on phones, `production.areasOpen`). **All areas** = one summary card per area (General last, gray): total, Rush/Today, Overdue, waiting / in progress, sent back, oldest, people (`src/shared/boardAreas.ts`, computed in the browser from the one board list, so filters change the counts). **One area** (`?area=<roleId>`, the source of truth for dropdown + menu; Back returns to All areas) = its cards in the My Cards grid, Rush/Today → Overdue → due date → undated. Skeleton while loading.
 - **Notifications.** A chime, a pulsing badge and the tab title. On iPhone, sound needs a tap first, so the app shows "Tap anywhere to turn on sound".
 - **Task Cards.** Yellow sticky notes from one person to another, with Done. My Cards has the filter All / Docket cards / Task cards / Sent by me / History.
+  - **Several people** (spec `2026-12-16-sticky-notes-b-design.md`): To takes chips; `POST /api/task-cards` with `toUserIds` (1–20, active, no repeats) makes **one copy each** (own Done / Edit / Delete) and answers the list; `toUserId` still makes one card. Toast `Task sent to 3 people`.
+  - **Docket note notices:** creating or editing a docket note puts a `card_notices` line (My Cards banner, badge, chime, `Got it`) for everyone involved except the author: anyone with a card on the docket (`cards.assignee_ids`, any status), its creator and the owner of J's code; Staff included. Text `#WO · New note from Ana: …` / `#WO · Note edited by Ana: …` (note cut to 140). Done / Delete tell nobody. Migration 0027 dropped `card_notices`' reference to `virtual_dockets` (notes can sit on sheet-only dockets); the Trash purge deletes a docket's notices itself.
   - A person can write a **note to self** ("Me" first in the To list). It is seen from the start and sets `done_seen_at` on Done, so it raises no badge, chime or done alert. It is left out of Sent by me.
   - **Edit:** the creator edits text and due date of an open Task Card (`PUT /api/task-cards/:id` `{ note, dueKind, dueDate }`; 403 not the creator, 409 `Only open tasks can be edited.`): `Edit` in the task view, Sent by me and docket notes opens the same form titled `Edit Task Card`. One for someone else becomes new again for them (`seen_at = NULL`: badge + chime). `edited_at` → `Edited` tag.
   - **History** lists every finished Task Card I sent or received (labels `Sent by me`, `Sent by <name>`, `Note to self`), newest `done_at` first, 50 per page with Show more (`GET /api/task-cards?box=history&page=N`).
@@ -154,7 +156,7 @@ src/web/
   components/          Layout (nav, badge, sound toggle), DocketList, DocketDetail (tabs), DocketHistory, AreaChip/AreaLegend, BucketChip
   billing/             NonBilledTable, Pagination, exportXlsx (Non Billed Jobs)
   docket/              DocketPaper (paper replica), ProductionPanel (route editor), DocketPdf, afterSave
-migrations/            0001–0026 (D1; 0022–0023 = WhatsApp Assistant, 0024 = docket sticky notes, 0025 = cards.waiting_client + cards trigger, 0026 = scheduled_tasks + task_cards.schedule_id). Add new ones as 0027_*.sql; never edit an applied one
+migrations/            0001–0027 (D1; 0022–0023 = WhatsApp Assistant, 0024 = docket sticky notes, 0025 = cards.waiting_client + cards trigger, 0026 = scheduled_tasks + task_cards.schedule_id, 0027 = card_notices without the virtual_dockets reference). Add new ones as 0028_*.sql; never edit an applied one
 data/catalogs/         material lists: roll-print, flatbed (Print FB), laminate (Laminate Roll)
 scripts/               publish.ps1, set-google-secrets.ps1, set-google-picker.ps1, dev-setup.mjs, create-admin.mjs, import-fixture.mjs, xlsx_to_values.py, go-live-reset.sql / go-live-reset-r2.mjs / go-live-r2-keys.sql / go-live-counts.sql
 test/                  shared/ (pure), worker/ (vitest-pool-workers + fakes), web/ (jsdom + mockApi)
@@ -228,7 +230,7 @@ test/                  shared/ (pure), worker/ (vitest-pool-workers + fakes), we
    5. Have a fresh reviewer check the whole branch, and fix what it finds that matters.
    6. Ask "¿Hago merge a main y publico?"
 3. **Verification before saying "done":**
-   - `npx vitest run` passes (today 850 tests).
+   - `npx vitest run` passes (today 857 tests).
    - `npm run typecheck` is clean.
    - For UI changes, check the page in the local preview, including phone width 375 px: no horizontal scroll.
 4. **Commit messages:**
