@@ -217,6 +217,8 @@ taskCardRoutes.delete("/task-cards/:id", async (c) => {
   if (!t) return c.json({ error: "Task not found" }, 404);
   const denied = notYours(c, t, t.from_user);
   if (denied) return denied;
+  // A scheduled card belongs to its schedule: change or stop the schedule instead.
+  if (t.schedule_id !== null) return c.json({ error: "Edit the schedule instead." }, 409);
   const r = await c.env.DB.prepare("DELETE FROM task_cards WHERE id = ? AND status = 'open'").bind(t.id).run();
   if (r.meta.changes === 0) return c.json({ error: "Only open tasks can be deleted." }, 409);
   await queueNotes(c, t.work_order);
@@ -229,6 +231,8 @@ taskCardRoutes.put("/task-cards/:id", async (c) => {
   if (!t) return c.json({ error: "Task not found" }, 404);
   const denied = notYours(c, t, t.from_user);
   if (denied) return denied;
+  // A scheduled card belongs to its schedule: change or stop the schedule instead.
+  if (t.schedule_id !== null) return c.json({ error: "Edit the schedule instead." }, 409);
   const b = await c.req.json<{ note?: unknown; dueKind?: unknown; dueDate?: unknown }>().catch(() => ({}) as Record<string, never>);
   const input = readNote(b.note, b.dueKind, b.dueDate);
   if (typeof input === "string") return bad(c, input);

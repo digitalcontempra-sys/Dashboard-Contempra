@@ -346,6 +346,23 @@ describe("scheduled tasks: the cron makes the cards", () => {
     });
   });
 
+  it("a scheduled card cannot be edited or deleted as a Task Card (edit or delete the schedule)", async () => {
+    await create({ toUserIds: [ids.ana], startsOn: "2026-12-01" });
+    await gen(MON_0705);
+    const [t] = await inbox("ana");
+    const put = await api(`/api/task-cards/${t.id}`, {
+      method: "PUT",
+      cookie: cookie.ana,
+      json: { note: "changed", dueKind: "none", dueDate: null },
+    });
+    expect(put.status).toBe(409);
+    expect(await errorOf(put)).toBe("Edit the schedule instead.");
+    const del = await api(`/api/task-cards/${t.id}`, { method: "DELETE", cookie: cookie.ana });
+    expect(del.status).toBe(409);
+    expect(await errorOf(del)).toBe("Edit the schedule instead.");
+    expect((await inbox("ana"))[0]).toMatchObject({ id: t.id, note: "Shake the white ink" });
+  });
+
   it("Done raises no alert for the creator and stays out of their Sent by me and History", async () => {
     await create({ toUserIds: [ids.erin], startsOn: "2026-12-01" });
     await gen(MON_0705);
