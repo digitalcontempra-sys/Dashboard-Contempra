@@ -20,6 +20,11 @@ export const CARD_GRID = "grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid
 
 type Group = { label: string; cards: CardDTO[]; tasks: TaskCardDTO[] };
 
+const PRIORITY_RANK: Partial<Record<TaskCardDTO["due"]["kind"], number>> = { priority: 1, low_priority: 2 };
+/** Within a group: Priority after the rest, Low Priority last (stable otherwise). */
+const byPriority = (tasks: TaskCardDTO[]) =>
+  [...tasks].sort((a, b) => (PRIORITY_RANK[a.due.kind] ?? 0) - (PRIORITY_RANK[b.due.kind] ?? 0));
+
 /** Returned first (red), then active cards and tasks by time group (tasks first), then Up next (waiting). */
 export function groupCards(cards: CardDTO[], tasks: TaskCardDTO[] = []): Group[] {
   const active = cards.filter((c) => c.status === "active");
@@ -28,7 +33,7 @@ export function groupCards(cards: CardDTO[], tasks: TaskCardDTO[] = []): Group[]
     ...BUCKETS.map((b) => ({
       label: b.label,
       cards: active.filter((c) => !c.returned && c.header.bucket === b.id),
-      tasks: tasks.filter((t) => t.bucket === b.id),
+      tasks: byPriority(tasks.filter((t) => t.bucket === b.id)),
     })),
     { label: "Up next", cards: cards.filter((c) => c.status === "waiting"), tasks: [] },
   ];

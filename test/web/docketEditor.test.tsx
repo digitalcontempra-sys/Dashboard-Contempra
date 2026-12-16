@@ -120,6 +120,25 @@ describe("New Docket", () => {
 ).toBeInTheDocument();
   });
 
+  it("REQUIRED is a date or a priority; Today picks today's date", async () => {
+    mockApi({ ...lists, "GET /api/auth/me": () => managerUser });
+    renderApp("/dockets/new");
+    const date = await screen.findByLabelText("REQUIRED date");
+    for (const old of ["RUSH", "ASAP", "NOW"]) expect(screen.queryByRole("button", { name: old })).toBeNull();
+    const low = screen.getByRole("button", { name: "Low Priority" });
+    await userEvent.click(low);
+    expect(low).toHaveAttribute("aria-pressed", "true");
+    expect(date).toHaveValue("");
+    await userEvent.click(screen.getByRole("button", { name: "Priority" }));
+    expect(low).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "Priority" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Rush" })).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(screen.getByRole("button", { name: "Today" }));
+    expect((date as HTMLInputElement).value).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(screen.getByRole("button", { name: "Today" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Priority" })).toHaveAttribute("aria-pressed", "false");
+  });
+
   it("labour dates are picked from a calendar", async () => {
     mockApi({ ...lists, "GET /api/auth/me": () => managerUser });
     renderApp("/dockets/new");

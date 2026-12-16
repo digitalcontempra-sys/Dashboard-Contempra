@@ -116,7 +116,7 @@ export async function toCardDTOs(db: D1Database, userId: number, rows: CardRow[]
         accountManager: h?.account_manager ?? null,
         project: h?.project ?? null,
         address: h?.address ?? null,
-        bucket: deriveTimeBucket(h?.due_iso ?? null, h?.due_rush === 1, today).bucket,
+        bucket: deriveTimeBucket(h?.due_iso ?? null, h?.due_rush ?? 0, today).bucket,
         dueIso: h?.due_iso ?? null,
         dueRaw: h?.due_raw ?? null,
         proofRequired: form.proofRequired === true,

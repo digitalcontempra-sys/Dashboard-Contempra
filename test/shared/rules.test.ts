@@ -3,6 +3,11 @@ import {
   deriveBilling,
   deriveStatus,
   deriveTimeBucket,
+  dueLevel,
+  DUE_LOW,
+  DUE_NONE,
+  DUE_PRIORITY,
+  DUE_RUSH,
   normalizeAccountManager,
   parseSheetDate,
   todayInBusinessTz,
@@ -76,8 +81,27 @@ describe("business dates", () => {
   });
 });
 
+describe("dueLevel", () => {
+  it("reads the priority typed in Due Date", () => {
+    expect(dueLevel("Rush")).toBe(DUE_RUSH);
+    expect(dueLevel(" ASAP ")).toBe(DUE_RUSH);
+    expect(dueLevel("now please")).toBe(DUE_RUSH);
+    expect(dueLevel("Priority")).toBe(DUE_PRIORITY);
+    expect(dueLevel("PRIORITY")).toBe(DUE_PRIORITY);
+    expect(dueLevel("Low Priority")).toBe(DUE_LOW);
+    expect(dueLevel("low  priority")).toBe(DUE_LOW);
+    expect(dueLevel("next week")).toBe(DUE_NONE);
+    expect(dueLevel(null)).toBe(DUE_NONE);
+  });
+});
+
 describe("deriveTimeBucket", () => {
   const today = "2026-10-19";
+  it("Priority and Low Priority are upcoming", () => {
+    expect(deriveTimeBucket(null, DUE_PRIORITY, today)).toEqual({ bucket: "upcoming", overdue: false });
+    expect(deriveTimeBucket(null, DUE_LOW, today)).toEqual({ bucket: "upcoming", overdue: false });
+    expect(deriveTimeBucket(null, DUE_RUSH, today).bucket).toBe("rush_today");
+  });
   it("rush text goes to rush_today", () => {
     expect(deriveTimeBucket(null, true, today)).toEqual({ bucket: "rush_today", overdue: false });
   });

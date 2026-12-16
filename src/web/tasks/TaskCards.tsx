@@ -32,6 +32,13 @@ function DueTag({ task }: { task: TaskCardDTO }) {
       </span>
     );
   }
+  if (task.due.kind === "priority" || task.due.kind === "low_priority") {
+    return (
+      <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[10.5px] font-bold whitespace-nowrap text-text-2">
+        {task.due.kind === "priority" ? "Priority" : "Low Priority"}
+      </span>
+    );
+  }
   return <BucketTag bucket={task.bucket} />;
 }
 

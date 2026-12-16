@@ -1,5 +1,5 @@
 import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
-import { computeTotals, SERVICE_KINDS, type DocketForm } from "../../shared/docketForm";
+import { computeTotals, requiredText, SERVICE_KINDS, type DocketForm } from "../../shared/docketForm";
 
 /** Vector PDF of the paper docket (LETTER). Same boxes and labels as DocketPaper; values in pen blue. */
 
@@ -38,7 +38,7 @@ export function DocketPdf({ form, workOrder, showPrices }: { form: DocketForm; w
   const t = computeTotals(form);
   const m = (n: number) => (showPrices ? money.format(n) : "");
   const required =
-    form.required.kind === "date" ? form.required.date : form.required.kind === "text" ? form.required.text : "";
+    form.required.kind === "date" ? form.required.date : form.required.kind === "text" ? requiredText(form.required.text) : "";
 
   return (
     <Document title={`Docket ${workOrder} - ${form.forName}`} author="Contempra Signs" creator="Contempra Dashboard">

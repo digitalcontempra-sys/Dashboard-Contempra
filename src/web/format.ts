@@ -1,4 +1,4 @@
-import { DASH_SECTIONS, TIME_BUCKETS, type DashSection, type TimeBucket } from "../shared/rules";
+import { DASH_SECTIONS, DUE_LOW, DUE_PRIORITY, DUE_RUSH, dueLevel, TIME_BUCKETS, type DashSection, type TimeBucket } from "../shared/rules";
 
 const LABEL: Record<DashSection, string> = {
   rush_today: "Rush / Today",
@@ -30,9 +30,13 @@ const FULL = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", 
 export const shortDate = (iso: string) => MONTH.format(new Date(`${iso}T00:00:00Z`));
 export const longDate = (iso: string) => FULL.format(new Date(`${iso}T00:00:00Z`));
 
-/** Due label: a date, the raw sheet text, or the explicit no-date label. */
+/** Due label: a date, the priority (an old ASAP / NOW says Rush), the raw sheet text, or the explicit no-date label. */
 export function dueLabel(dueIso: string | null, dueRaw: string | null): string {
   if (dueIso) return shortDate(dueIso);
+  const level = dueLevel(dueRaw);
+  if (level === DUE_RUSH) return "Rush";
+  if (level === DUE_PRIORITY) return "Priority";
+  if (level === DUE_LOW) return "Low Priority";
   return dueRaw ?? "No Due Date";
 }
 

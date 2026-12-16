@@ -29,7 +29,7 @@ describe("mapSheet", () => {
       sheetRow: 2,
       dateIso: "2026-10-19",
       dueRaw: "RUSH",
-      dueRush: true,
+      dueLevel: 1,
       accountManager: "MB",
       customer: "Tartan Towing",
       status: "active",

@@ -1,4 +1,4 @@
-import { BUSINESS_TZ, isRushText } from "./rules";
+import { BUSINESS_TZ, DUE_LOW, DUE_NONE, DUE_PRIORITY, dueLevel } from "./rules";
 import type { DocketDetail } from "./types";
 
 /** The paper Contempra docket, field by field (spec §3). Money and hours stay strings as typed. */
@@ -36,9 +36,16 @@ export type DocketForm = {
   goodsReceivedBy: string;
 };
 
-export type RequiredText = "RUSH" | "ASAP" | "NOW";
+/** Priorities of REQUIRED (sheet Due Date). Today is not one: it picks today's date. */
+export type RequiredText = "Low Priority" | "Priority" | "Rush";
 export type ServiceKind = "INSTALLATION" | "DELIVERY" | "SERVICE" | "PICKUP";
-export const REQUIRED_TEXTS: RequiredText[] = ["RUSH", "ASAP", "NOW"];
+export const REQUIRED_TEXTS: RequiredText[] = ["Low Priority", "Priority", "Rush"];
+
+/** The priority a stored text means: an old RUSH / ASAP / NOW is Rush. */
+export function requiredText(text: string): RequiredText {
+  const level = dueLevel(text);
+  return level === DUE_LOW ? "Low Priority" : level === DUE_PRIORITY ? "Priority" : "Rush";
+}
 export const SERVICE_KINDS: ServiceKind[] = ["INSTALLATION", "DELIVERY", "SERVICE", "PICKUP"];
 export const LABOUR_ROWS = 8;
 export const MATERIAL_ROWS = 7;
@@ -155,7 +162,7 @@ export function isoToSerial(iso: string): number {
 export function toSheetCells(f: DocketForm, wo: string, mode: "create" | "edit"): Partial<Record<SheetColumn, string | number | boolean>> {
   const cells: Partial<Record<SheetColumn, string | number | boolean>> = {
     A: f.date ? isoToSerial(f.date) : "",
-    B: f.required.kind === "date" ? isoToSerial(f.required.date) : f.required.kind === "text" ? f.required.text : "",
+    B: f.required.kind === "date" ? isoToSerial(f.required.date) : f.required.kind === "text" ? requiredText(f.required.text) : "",
     G: f.forName.trim(),
     H: summarizeBody(f.body),
     I: f.address.trim(),
@@ -210,13 +217,13 @@ export function parseQuotePo(raw: string | null): { quoteNo: string; poNo: strin
 /** A form prefilled from a docket created directly in the sheet. ORDER TAKEN BY stays blank: nobody knows who took it. */
 export function formFromDocket(d: DocketDetail): DocketForm {
   const f = emptyForm(d.dateIso ?? new Date().toISOString().slice(0, 10), "");
-  const rushText = REQUIRED_TEXTS.find((t) => d.dueRaw?.trim().toUpperCase().startsWith(t));
+  const level = dueLevel(d.dueRaw);
   return {
     ...f,
     required: d.dueIso
       ? { kind: "date", date: d.dueIso }
-      : rushText && isRushText(d.dueRaw)
-        ? { kind: "text", text: rushText }
+      : level !== DUE_NONE
+        ? { kind: "text", text: requiredText(d.dueRaw!) }
         : { kind: "none" },
     forName: d.customer ?? "",
     address: d.address ?? "",

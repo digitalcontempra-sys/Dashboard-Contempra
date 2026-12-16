@@ -11,7 +11,8 @@ import { isTopDialog } from "../components/topDialog";
 
 const firstName = (n: string) => n.trim().split(/\s+/)[0] ?? n;
 const WHEN: { kind: TaskDueKind; label: string }[] = [
-  { kind: "none", label: "No date" },
+  { kind: "low_priority", label: "Low Priority" },
+  { kind: "priority", label: "Priority" },
   { kind: "rush", label: "Rush" },
   { kind: "today", label: "Today" },
   { kind: "date", label: "Date" },
@@ -109,7 +110,7 @@ export function NewTaskCardDialog({
   const noteRef = useRef<HTMLTextAreaElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
   const [note, setNote] = useState(edit?.note ?? "");
-  const [kind, setKind] = useState<TaskDueKind>(edit?.due.kind ?? "none");
+  const [kind, setKind] = useState<TaskDueKind>(edit?.due.kind ?? "priority");
   const [date, setDate] = useState(edit?.due.date ?? "");
   const title = schedule ? "Edit Scheduled Task" : edit ? "Edit Task Card" : "New Task Card";
   const [error, setError] = useState<string | null>(null);

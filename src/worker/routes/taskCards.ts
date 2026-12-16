@@ -35,7 +35,7 @@ const SELECT = `SELECT t.*, uf.full_name AS from_name, ut.full_name AS to_name, 
   LEFT JOIN scheduled_tasks s ON s.id = t.schedule_id`;
 const SENT_DAYS = 30;
 const HISTORY_PAGE = 50;
-const KINDS: TaskDueKind[] = ["none", "rush", "today", "date"];
+const KINDS: TaskDueKind[] = ["none", "low_priority", "priority", "rush", "today", "date"];
 
 function toDto(r: Row, viewer: { id: number; accessLevel: string }, today: string): TaskCardDTO {
   const due: TaskDue = r.due_kind === "date" ? { kind: "date", date: r.due_date ?? undefined } : { kind: r.due_kind };

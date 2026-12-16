@@ -184,7 +184,7 @@ describe("Private WhatsApp Assistant service", () => {
   });
 
   it.each(["RUSH", "ASAP", "NOW"])(
-    "creates a docket with urgent due date %s",
+    "creates a docket with urgent due date %s, written as Rush",
     async (urgency) => {
 
       const g = await setupTestUser();
@@ -207,7 +207,7 @@ describe("Private WhatsApp Assistant service", () => {
 
       expect(
         g.sheet.rowOf("91488")?.[1]
-      ).toBe(urgency);
+      ).toBe("Rush");
 
       expect(g.sheet.rows).toHaveLength(3);
     }

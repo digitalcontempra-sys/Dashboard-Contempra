@@ -308,9 +308,10 @@ export async function createAssistantDocket(
       dueDate === "ASAP" ||
       dueDate === "NOW"
     ) {
+      // The old urgent words are all Rush now.
       form.required = {
         kind: "text",
-        text: dueDate
+        text: "Rush"
       };
     } else if (dueDate) {
       form.required = {

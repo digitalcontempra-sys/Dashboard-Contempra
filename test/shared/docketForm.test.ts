@@ -72,11 +72,11 @@ describe("summarizeBody", () => {
 describe("toSheetCells", () => {
   it("create writes the full row with flags off", () => {
     const f = base();
-    f.required = { kind: "text", text: "RUSH" };
+    f.required = { kind: "text", text: "Rush" };
     const c = toSheetCells(f, "91488", "create");
     expect(c).toMatchObject({
       A: 46314,
-      B: "RUSH",
+      B: "Rush",
       C: 91488,
       D: false,
       E: false,
@@ -87,6 +87,15 @@ describe("toSheetCells", () => {
       L: false,
     });
     expect(c).not.toHaveProperty("M");
+  });
+  it("writes the priority text; an old RUSH / ASAP / NOW is written as Rush", () => {
+    const f = base();
+    f.required = { kind: "text", text: "Low Priority" };
+    expect(toSheetCells(f, "91488", "create").B).toBe("Low Priority");
+    f.required = { kind: "text", text: "Priority" };
+    expect(toSheetCells(f, "91488", "create").B).toBe("Priority");
+    f.required = { kind: "text", text: "ASAP" as never };
+    expect(toSheetCells(f, "91488", "create").B).toBe("Rush");
   });
   it("writes a required date as a serial", () => {
     const f = base();
@@ -147,8 +156,22 @@ describe("formFromDocket", () => {
       body: "4x exterior letters",
       poNo: "30451",
       orderTakenBy: "",
-      required: { kind: "text", text: "RUSH" },
+      required: { kind: "text", text: "Rush" },
     });
+  });
+
+  it("reads the priority from the sheet's Due Date", () => {
+    const d = (dueRaw: string) =>
+      formFromDocket({
+        workOrder: "1", customer: null, project: null, accountManager: null, dateIso: "2026-10-13", dueIso: null, dueRaw,
+        status: "active", billing: "not_billed", bucket: "upcoming", section: "upcoming", readySince: null, overdue: false, sheetRow: 5,
+        dateRaw: null, comp: false, hold: false, seq: null, address: null, roleNote: null, inv: false, invDateRaw: null, quotePo: null,
+        notes: null, link: null, syncedAt: "",
+      }).required;
+    expect(d("low priority")).toEqual({ kind: "text", text: "Low Priority" });
+    expect(d("Priority")).toEqual({ kind: "text", text: "Priority" });
+    expect(d("ASAP")).toEqual({ kind: "text", text: "Rush" });
+    expect(d("call first")).toEqual({ kind: "none" });
   });
 
 describe("amounts with $ and commas", () => {

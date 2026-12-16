@@ -50,6 +50,20 @@ export function isRushText(raw: string | null): boolean {
   return raw != null && /^\s*(rush|asap|now)\b/i.test(raw);
 }
 
+/** Priority typed in Due Date (dockets.due_rush keeps the number). */
+export const DUE_NONE = 0;
+export const DUE_RUSH = 1;
+export const DUE_PRIORITY = 2;
+export const DUE_LOW = 3;
+
+export function dueLevel(raw: string | null): number {
+  if (raw == null) return DUE_NONE;
+  if (isRushText(raw)) return DUE_RUSH;
+  if (/^\s*low\s+priority\b/i.test(raw)) return DUE_LOW;
+  if (/^\s*priority\b/i.test(raw)) return DUE_PRIORITY;
+  return DUE_NONE;
+}
+
 export function isCancelText(raw: string | null): boolean {
   return raw != null && /^\s*cancel/i.test(raw);
 }
@@ -92,11 +106,13 @@ export function todayInBusinessTz(now: Date): string {
 
 export function deriveTimeBucket(
   dueIso: string | null,
-  dueRush: boolean,
+  /** A due level (DUE_*); true = Rush. */
+  level: number | boolean,
   todayIso: string,
 ): { bucket: TimeBucket; overdue: boolean } {
   const overdue = dueIso != null && dueIso < todayIso;
-  if (dueRush || (dueIso != null && dueIso <= todayIso)) return { bucket: "rush_today", overdue };
-  if (dueIso == null) return { bucket: "no_due_date", overdue: false };
+  const lv = level === true ? DUE_RUSH : level === false ? DUE_NONE : level;
+  if (lv === DUE_RUSH || (dueIso != null && dueIso <= todayIso)) return { bucket: "rush_today", overdue };
+  if (dueIso == null && lv !== DUE_PRIORITY && lv !== DUE_LOW) return { bucket: "no_due_date", overdue: false };
   return { bucket: "upcoming", overdue: false };
 }

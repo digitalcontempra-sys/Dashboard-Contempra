@@ -1,7 +1,7 @@
 import {
   deriveBilling,
   deriveStatus,
-  isRushText,
+  dueLevel,
   normalizeAccountManager,
   parseSheetDate,
   type Billing,
@@ -23,7 +23,8 @@ export type DocketRecord = {
   dateRaw: string | null;
   dueIso: string | null;
   dueRaw: string | null;
-  dueRush: boolean;
+  /** DUE_* level from the Due Date text (Rush, Priority, Low Priority). */
+  dueLevel: number;
   comp: boolean;
   hold: boolean;
   seq: string | null;
@@ -126,7 +127,7 @@ export async function mapSheet(
       dateRaw: date.raw,
       dueIso: due.iso,
       dueRaw: due.raw,
-      dueRush: isRushText(due.raw),
+      dueLevel: dueLevel(due.raw),
       comp,
       hold,
       seq: text(r[5]),

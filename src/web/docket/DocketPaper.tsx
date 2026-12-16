@@ -3,9 +3,11 @@ import {
   computeTotals,
   formatMoneyInput,
   REQUIRED_TEXTS,
+  requiredText,
   SERVICE_KINDS,
   type DocketForm,
 } from "../../shared/docketForm";
+import { todayInBusinessTz } from "../../shared/rules";
 
 /** Paper replica of the Contempra Signs docket. Values are drawn in "pen blue", like the handwritten original. */
 
@@ -84,15 +86,21 @@ export function DocketPaper({ form, onChange, readOnly = false, showPrices, work
                 readOnly={readOnly}
                 onChange={(e) => set("required", e.target.value ? { kind: "date", date: e.target.value } : { kind: "none" })}
               />
-              {REQUIRED_TEXTS.map((t) => {
-                const on = form.required.kind === "text" && form.required.text === t;
+              {[...REQUIRED_TEXTS, "Today" as const].map((t) => {
+                const today = todayInBusinessTz(new Date());
+                // Today is not a priority of its own: it writes today's date.
+                const on =
+                  t === "Today"
+                    ? form.required.kind === "date" && form.required.date === today
+                    : form.required.kind === "text" && requiredText(form.required.text) === t;
+                const next: DocketForm["required"] = on ? { kind: "none" } : t === "Today" ? { kind: "date", date: today } : { kind: "text", text: t };
                 return (
                   <button
                     key={t}
                     type="button"
                     disabled={readOnly}
                     aria-pressed={on}
-                    onClick={() => set("required", on ? { kind: "none" } : { kind: "text", text: t })}
+                    onClick={() => set("required", next)}
                     className={`min-h-11 rounded-full border px-3 text-[11px] font-bold ${on ? "border-[#c8102e] bg-[#c8102e] text-white" : "border-[#1b1b1b]/40 text-[#1b1b1b]"}`}
                   >
                     {t}

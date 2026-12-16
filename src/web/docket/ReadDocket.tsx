@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { emptyForm, type DocketForm } from "../../shared/docketForm";
+import { emptyForm, requiredText, type DocketForm } from "../../shared/docketForm";
 import type { VirtualDocketDTO } from "../../shared/types";
 import { api } from "../api";
 import { useAuth } from "../auth";
@@ -49,7 +49,7 @@ function sections(
       "Dates",
       keep([
         ["Date", f.date && day(f.date)],
-        ["Required", f.required.kind === "date" ? day(f.required.date) : f.required.kind === "text" ? f.required.text : null],
+        ["Required", f.required.kind === "date" ? day(f.required.date) : f.required.kind === "text" ? requiredText(f.required.text) : null],
         ["Proof required", f.proofRequired && "Yes"],
       ]),
     ],

@@ -72,6 +72,22 @@ describe("New Task Card", () => {
     expect(await screen.findByText("Task sent to Erin")).toBeInTheDocument();
   });
 
+  it("When: Low Priority, Priority (the default), Rush, Today or a date; no No date", async () => {
+    app();
+    renderApp("/my-cards");
+    await userEvent.click(await screen.findByRole("button", { name: "New Task Card" }));
+    const dialog = screen.getByRole("dialog", { name: "New Task Card" });
+    expect(within(dialog).getAllByRole("radio").filter((r) => (r as HTMLInputElement).name === "task-when").map((r) => r.getAttribute("aria-label") ?? r.closest("label")?.textContent)).toEqual([
+      "Low Priority",
+      "Priority",
+      "Rush",
+      "Today",
+      "Date",
+    ]);
+    expect(within(dialog).getByRole("radio", { name: "Priority" })).toBeChecked();
+    expect(within(dialog).queryByRole("radio", { name: "No date" })).toBeNull();
+  });
+
   it("goes to several people at once: one copy each", async () => {
     const { calls } = app({ "POST /api/task-cards": () => [task({ id: 4 }), task({ id: 5 })] });
     renderApp("/my-cards");
@@ -89,7 +105,7 @@ describe("New Task Card", () => {
     expect(calls.find((c) => c.method === "POST" && c.url.pathname === "/api/task-cards")!.body).toEqual({
       toUserIds: [staffUser.id, 5],
       note: "Team meeting at 3",
-      due: { kind: "none" },
+      due: { kind: "priority" },
     });
     expect(await screen.findByText("Task sent to 2 people")).toBeInTheDocument();
   });
@@ -121,6 +137,25 @@ describe("New Task Card", () => {
 });
 
 describe("Task cards in My Cards", () => {
+  it("Upcoming lists dated tasks, then Priority, then Low Priority, each with its tag", async () => {
+    app({
+      "GET /api/task-cards": (u: URL) =>
+        u.searchParams.get("box") === "sent"
+          ? []
+          : [
+              task({ id: 11, note: "Low one", due: { kind: "low_priority" }, bucket: "upcoming" }),
+              task({ id: 12, note: "Dated one", due: { kind: "date", date: "2099-01-05" }, bucket: "upcoming" }),
+              task({ id: 13, note: "Priority one", due: { kind: "priority" }, bucket: "upcoming" }),
+            ],
+    });
+    renderApp("/my-cards");
+    await screen.findByText("Low one");
+    const tiles = screen.getAllByRole("button", { name: /Task from Seb/ });
+    expect(tiles.map((t) => t.textContent?.match(/(Low|Dated|Priority) one/)?.[0])).toEqual(["Dated one", "Priority one", "Low one"]);
+    expect(within(tiles[1]).getByText("Priority")).toBeInTheDocument();
+    expect(within(tiles[2]).getByText("Low Priority")).toBeInTheDocument();
+  });
+
   it("the filter separates docket cards and task cards", async () => {
     app();
     renderApp("/my-cards");

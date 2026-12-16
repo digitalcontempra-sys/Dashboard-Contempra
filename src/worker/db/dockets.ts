@@ -54,7 +54,8 @@ const READY_SINCE_SQL = `(SELECT coalesce(c.activated_at, c.updated_at) FROM car
     AND NOT EXISTS (SELECT 1 FROM cards o WHERE o.work_order = c.work_order AND o.status = 'active' AND o.id != c.id))`;
 /** One section per docket: New Orders, then Daily Complete, then its time bucket. */
 const SECTION_SQL = `CASE WHEN new_order_flag = 1 THEN 'new_orders' WHEN ready_since IS NOT NULL THEN 'daily_complete'
-  WHEN due_rush = 1 OR due_iso <= :today THEN 'rush_today' WHEN due_iso IS NULL THEN 'no_due_date' ELSE 'upcoming' END`;
+  WHEN due_rush = 1 OR due_iso <= :today THEN 'rush_today' WHEN due_iso IS NULL AND due_rush NOT IN (2, 3) THEN 'no_due_date'
+  ELSE 'upcoming' END`;
 
 const SECTIONS: DashSection[] = ["rush_today", "upcoming", "new_orders", "no_due_date", "daily_complete"];
 
@@ -66,7 +67,8 @@ const NEWEST_FIRST = `ORDER BY date_iso DESC, ${WO_DESC}`;
 const SECTION_ORDER: Record<DashSection | "all", string> = {
   all: NEWEST_FIRST,
   rush_today: `ORDER BY due_rush DESC, due_iso ASC, ${WO_DESC}`,
-  upcoming: `ORDER BY due_iso ASC, ${WO_DESC}`,
+  // Dates first (soonest first), then Priority (due_rush 2), then Low Priority (3), each newest first.
+  upcoming: `ORDER BY due_iso IS NULL, due_iso ASC, due_rush ASC, date_iso DESC, ${WO_DESC}`,
   new_orders: NEWEST_FIRST,
   no_due_date: NEWEST_FIRST,
   daily_complete: `ORDER BY ready_since ASC, ${WO_DESC}`,
@@ -139,7 +141,7 @@ export function parseHolders(raw: unknown): Holder[] {
 
 function toSummary(r: Row, today: string): DocketSummary {
   const dueIso = (r.due_iso as string) ?? null;
-  const { bucket, overdue } = deriveTimeBucket(dueIso, r.due_rush === 1, today);
+  const { bucket, overdue } = deriveTimeBucket(dueIso, Number(r.due_rush ?? 0), today);
   const readySince = (r.ready_since as string) ?? null;
   const section: DashSection = r.new_order_flag === 1 ? "new_orders" : readySince ? "daily_complete" : bucket;
   return {

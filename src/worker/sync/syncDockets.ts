@@ -32,7 +32,7 @@ ON CONFLICT (work_order) DO UPDATE SET
 
 export function upsertParams(d: DocketRecord, now: string): unknown[] {
   return [
-    d.workOrder, d.sheetRow, d.dateIso, d.dateRaw, d.dueIso, d.dueRaw, d.dueRush ? 1 : 0, d.comp ? 1 : 0,
+    d.workOrder, d.sheetRow, d.dateIso, d.dateRaw, d.dueIso, d.dueRaw, d.dueLevel, d.comp ? 1 : 0,
     d.hold ? 1 : 0, d.seq, d.customer, d.project, d.address, d.accountManager, d.roleNote, d.inv ? 1 : 0,
     d.invDateRaw, d.quotePo, d.notes, d.link, d.status, d.billing, d.rowHash, now,
   ];
