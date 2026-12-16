@@ -11,6 +11,7 @@ import { cardUrgency } from "../../shared/boardAreas";
 import { todayInBusinessTz } from "../../shared/rules";
 import { Icon } from "../components/Icon";
 import { ReadDocket } from "../docket/ReadDocket";
+import { CardHistory } from "./CardHistory";
 import { CardFieldsEditor } from "./fields";
 import { FileName } from "./FileName";
 import { emptyRow, HandoffPicker, rowsComplete, toTargets, type HandoffRow } from "./HandoffPicker";
@@ -340,6 +341,8 @@ export function CardView({ card: initial, onClose }: { card: CardDTO; onClose: (
               {error}
             </p>
           )}
+
+          <CardHistory cardId={card.id} />
         </div>
 
         {active && !takenByOther && (

@@ -212,14 +212,19 @@ function withLabourNote(action: string, roleId: string, d: Record<string, unknow
   return d.labourFull === true ? `${text} · Labour table full` : text;
 }
 
-export async function docketHistory(env: Env, wo: string): Promise<CardEventDTO[]> {
+/**
+ * The docket's events, oldest first. Card history (`cardId`) leaves out field updates
+ * and marks the events of that card.
+ */
+export async function docketHistory(env: Env, wo: string, opts: { cardId?: number } = {}): Promise<CardEventDTO[]> {
+  const movesOnly = opts.cardId !== undefined;
   const { results } = await env.DB.prepare(
-    `SELECT e.action, e.detail_json, e.at, e.role_id, u.full_name FROM card_events e
+    `SELECT e.card_id, e.action, e.detail_json, e.at, e.role_id, u.full_name FROM card_events e
      LEFT JOIN users u ON u.id = e.user_id
-     WHERE e.work_order = ? ORDER BY e.at, e.id`,
+     WHERE e.work_order = ?${movesOnly ? " AND e.action <> 'field'" : ""} ORDER BY e.at, e.id`,
   )
     .bind(wo)
-    .all<{ action: string; detail_json: string; at: string; role_id: string; full_name: string | null }>();
+    .all<{ card_id: number; action: string; detail_json: string; at: string; role_id: string; full_name: string | null }>();
   const { results: people } = await env.DB.prepare("SELECT id, full_name FROM users").all<{ id: number; full_name: string }>();
   const names = new Map(people.map((u) => [u.id, u.full_name]));
   return results.map((r) => ({
@@ -228,5 +233,15 @@ export async function docketHistory(env: Env, wo: string): Promise<CardEventDTO[
     user: r.full_name,
     action: r.action,
     detail: withLabourNote(r.action, r.role_id, JSON.parse(r.detail_json) as Record<string, unknown>, names),
+    ...(movesOnly ? { thisCard: r.card_id === opts.cardId } : {}),
   }));
+}
+
+/** History on the card itself: the whole docket's moves, for whoever can open the card. */
+export async function cardHistory(env: Env, user: SessionUser, id: number): Promise<CardEventDTO[]> {
+  const row = await env.DB.prepare("SELECT work_order, role_id, assignee_ids FROM cards WHERE id = ?")
+    .bind(id)
+    .first<Pick<CardRow, "work_order" | "role_id" | "assignee_ids">>();
+  if (!row || !canAct(row, user)) throw new ServiceError(404, "Card not found");
+  return docketHistory(env, row.work_order, { cardId: id });
 }

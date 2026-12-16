@@ -16,6 +16,8 @@ const TIME = new Intl.DateTimeFormat("en-US", {
   hour: "numeric",
   minute: "2-digit",
 });
+/** An event's time in Winnipeg, e.g. "Dec 14, 9:37 AM". */
+export const eventTime = (iso: string) => TIME.format(new Date(iso)).replace(NARROW_SPACE, " ");
 
 /** Managers: the docket's journey through the areas, oldest first. */
 export function DocketHistory({ workOrder }: { workOrder: string }) {
@@ -30,7 +32,7 @@ export function DocketHistory({ workOrder }: { workOrder: string }) {
     <ol aria-label="History" className="mt-4 space-y-1.5 border-l-2 border-border pl-4">
       {data.map((e, i) => (
         <li key={i} className={`text-sm ${e.action === "sent_back" ? "font-semibold text-danger" : ""}`}>
-          {TIME.format(new Date(e.at)).replace(NARROW_SPACE, " ")} · {e.area} · {e.user ?? "—"} · {e.detail}
+          {eventTime(e.at)} · {e.area} · {e.user ?? "—"} · {e.detail}
         </li>
       ))}
     </ol>

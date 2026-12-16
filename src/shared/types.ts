@@ -209,7 +209,8 @@ export type CardDTO = {
   };
 };
 
-export type CardEventDTO = { at: string; area: string; user: string | null; action: string; detail: string };
+/** thisCard: only in a card's own history (`GET /api/cards/:id/history`). */
+export type CardEventDTO = { at: string; area: string; user: string | null; action: string; detail: string; thisCard?: boolean };
 
 /** newCount includes newTasks (they ring); doneTasks are the sender's soft alerts (no chime). */
 export type MyCardsSummary = {

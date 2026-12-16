@@ -6,7 +6,7 @@ import type { AppEnv } from "../app";
 import { requireAuth, requireLevel } from "../auth/sessions";
 import { claimCard, saveCardFields } from "../cards/actions";
 import { approveClient, closeDocket, continueTo, finishCard, restoreCard, sendBackCard, sendToClient } from "../cards/handoff";
-import { board, boardStamp, docketHistory, getCard, listMyCards, markSeen, myCardsSummary, setSound } from "../cards/read";
+import { board, boardStamp, cardHistory, docketHistory, getCard, listMyCards, markSeen, myCardsSummary, setSound } from "../cards/read";
 import { listNowWith, reassignCard, sendMore, takeBackCard } from "../cards/nowWith";
 import { flushCardSheet, retryCardSheet, setupProductionColumns } from "../cards/sheetSync";
 import { ServiceError } from "../dockets/errors";
@@ -91,6 +91,7 @@ cardRoutes.post("/admin/production-columns", requireAuth, requireLevel("admin"),
 });
 
 cardRoutes.get("/cards/:id", async (c) => c.json(await getCard(c.env, c.get("user"), cardId(c))));
+cardRoutes.get("/cards/:id/history", async (c) => c.json(await cardHistory(c.env, c.get("user"), cardId(c))));
 
 cardRoutes.post("/cards/:id/seen", async (c) => {
   await markSeen(c.env, c.get("user"), cardId(c));
